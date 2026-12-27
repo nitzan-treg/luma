@@ -1,8 +1,11 @@
 name: Luma on real Macs
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs: { only: { description: 'mac, iphone or all', default: all } }
 permissions: { contents: read }
 jobs:
   mac:
+    if: inputs.only != 'iphone'
     strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26, macos-15-intel] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -21,6 +24,7 @@ jobs:
         if: always()
         with: { name: 'shots-${{ matrix.os }}', path: shots, retention-days: 3 }
   iphone:
+    if: inputs.only != 'mac'
     runs-on: macos-26
     timeout-minutes: 30
     steps:
