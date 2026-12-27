@@ -45,7 +45,7 @@ say('Gatekeeper says:', run('spctl', '--assess', '--type', 'execute', '-vv', `${
 run('open', `${down}/${app}`)
 for (let i = 0; i < 60 && !run('pgrep', '-fl', home).includes('/Applications/'); i++) await wait(1000)
 check('it moves itself to Applications', existsSync(home) && run('pgrep', '-fl', 'MacOS/Luma 3').includes('/Applications/')); await wait(5000); shot('first-opened')
-apple('tell application "Luma 3" to quit'); await wait(3000)
+run('pkill', '-TERM', '-x', 'Luma 3'); await wait(4000)
 
 // 2. Opened as usual, with an ear for this test
 const open = async () => {
@@ -58,7 +58,7 @@ const open = async () => {
   }
   throw Error('Luma did not open')
 }
-const quit = async () => { apple('tell application "Luma 3" to quit'); for (let i = 0; i < 20 && !run('pgrep', '-f', home).startsWith('ERROR'); i++) await wait(500); await wait(1500) }
+const quit = async () => { run('pkill', '-TERM', '-x', 'Luma 3'); for (let i = 0; i < 20 && !run('pgrep', '-f', home).startsWith('ERROR'); i++) await wait(500); await wait(1500) }
 let page = await open()
 const on = () => page.evaluate(() => [...document.querySelectorAll('.tile')].map(x => x.getAttribute('aria-checked')).join())
 const choose = async want => { for (const i of [0, 1]) if (want[i]) { const now = (await on()).split(','); if (now[i] !== 'true') await page.locator('.tile').nth(i).click() } for (const i of [0, 1]) if (!want[i] && (await on()).split(',')[i] === 'true') await page.locator('.tile').nth(i).click(); return on() }
@@ -85,8 +85,8 @@ check('the Mac asked about sound only, not about the screen', asked.some(q => /a
 await choose([true, false]); ms = await start(); check('microphone opens', await on() === 'true,false' && !await alert(), `after ${ms} ms ${await alert()}`); await listen('class'); await stop()
 // 5. Both, the way Luma starts by itself, while another program fills the screen
 await choose([true, true]); ms = await start(); check('both open', await on() === 'true,true' && !await alert(), `after ${ms} ms ${await alert()}`); await listen('both')
-apple('tell application "TextEdit" to activate'); apple('tell application "TextEdit" to make new document'); await wait(2000)
-apple('tell application "System Events" to tell process "TextEdit" to set value of attribute "AXFullScreen" of window 1 to true'); await wait(3000); await listen('full-screen'); apple('tell application "System Events" to tell process "TextEdit" to set value of attribute "AXFullScreen" of window 1 to false'); await wait(2000); await stop(); apple('tell application "TextEdit" to quit saving no')
+run('open', '-a', 'TextEdit', 'speech.txt'); await wait(4000)
+apple('tell application "System Events" to tell process "TextEdit" to set value of attribute "AXFullScreen" of window 1 to true'); await wait(3000); await listen('full-screen'); apple('tell application "System Events" to tell process "TextEdit" to set value of attribute "AXFullScreen" of window 1 to false'); await wait(2000); await stop(); run('pkill', '-x', 'TextEdit')
 // 6. Closed and opened again: nothing is asked twice
 const before = asked.length; await quit(); page = await open(); ms = await start(); check('opened again: no question, both sources', asked.length === before && await on() === 'true,true' && !await alert(), `${ms} ms ${await alert()}`); await stop()
 // 7. Refused: it says so, goes on with the microphone, and leads to the right page
