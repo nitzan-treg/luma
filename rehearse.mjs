@@ -43,8 +43,9 @@ check('the download opens', existsSync(`${down}/${app}`))
 const seal = run('codesign', '--verify', '--deep', '--strict', '--verbose=1', `${down}/${app}`); check('the seal is whole', !seal.startsWith('ERROR'), seal)
 say('Gatekeeper says:', run('spctl', '--assess', '--type', 'execute', '-vv', `${down}/${app}`)); say('kinds of code:', run('lipo', '-archs', `${down}/${app}/Contents/MacOS/Luma 3`))
 run('open', `${down}/${app}`)
-for (let i = 0; i < 60 && !run('pgrep', '-fl', home).includes('/Applications/'); i++) await wait(1000)
-check('it moves itself to Applications', existsSync(home) && run('pgrep', '-fl', 'MacOS/Luma 3').includes('/Applications/')); await wait(5000); shot('first-opened')
+const lives = () => { const p = run('pgrep', '-fl', 'MacOS/Luma 3$'); return !p.startsWith('ERROR') && p.includes('/Applications/') }
+for (let i = 0; i < 60 && !lives(); i++) await wait(1000)
+check('it moves itself to Applications', existsSync(home) && lives(), run('pgrep', '-fl', 'MacOS/Luma 3$')); await wait(5000); shot('first-opened')
 run('pkill', '-TERM', '-x', 'Luma 3'); await wait(4000)
 
 // 2. Opened as usual, with an ear for this test
