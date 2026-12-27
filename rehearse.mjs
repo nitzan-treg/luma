@@ -73,6 +73,7 @@ const listen = async name => {
   const events = await page.evaluate(() => heardAt), lines = await page.evaluate(() => [...document.querySelectorAll('#lines .said')].map(row => [...row.querySelectorAll('p')].map(p => p.textContent)))
   const he = lines.map(l => l[0]).join(' '), rate = wrong(flat(speech.map(s => s.text).join(' ')), flat(he))
   for (const l of lines) say('   ', l.join('  →  '))
+  say('    when:', events.filter((e, i, all) => i < 3 || e[2] && !all.slice(0, i).some(x => x[2] && x[1] === e[1])).map(e => ((e[0] - began) / 1000).toFixed(1) + (e[2] ? ' done ' : ' ') + e[1].split(' → ')[0].slice(0, 22)).join(' | '), '| spoken from', speech.map(x => x.at.toFixed(1) + ' to ' + x.end.toFixed(1)).join(', '))
   const first = events[0] ? events[0][0] - began - speech[0].at * 1000 : null
   check(name + ': Hebrew is heard and written in English', rate < .4 && lines.every(l => l.length > 1 && l[1]), `${Math.round(rate * 100)} % wrong Hebrew words, first words ${first} ms after the voice began, processor ${Math.round(Math.max(0, ...load.map(x => x[0])))} % of one core, memory ${Math.round(Math.max(0, ...load.map(x => x[1])))} MB`)
   return { rate, events }

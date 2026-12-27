@@ -22,7 +22,15 @@ const js = (script, ...args) => call('POST', s + '/execute/sync', { script, args
 const click = async (css, worked) => {
   const ways = {
     tap:async () => { const e = await call('POST', s + '/element', { using:'css selector', value:css }); await call('POST', `${s}/element/${Object.values(e)[0]}/click`, {}) },
-    finger:async () => { const { x, y } = await js(`const r = document.querySelector('${css}').getBoundingClientRect(); return { x:Math.round(r.x + r.width / 2), y:Math.round(r.y + r.height / 2) }`); await call('POST', s + '/actions', { actions:[{ type:'pointer', id:'finger', parameters:{ pointerType:'touch' }, actions:[{ type:'pointerMove', duration:0, x, y }, { type:'pointerDown', button:0 }, { type:'pause', duration:80 }, { type:'pointerUp', button:0 }] }] }) },
+    // Where does a touch arrive? The simulator's own bars can shift it. A second touch then goes where it has to.
+    finger:async () => {
+      await js(`globalThis.touched = []; for (const type of ['pointerdown','click']) document.addEventListener(type, e => touched.push([type, Math.round(e.clientX), Math.round(e.clientY), e.target.id || e.target.className || e.target.tagName, e.isTrusted]), true)`)
+      const at = async (x, y) => { await call('POST', s + '/actions', { actions:[{ type:'pointer', id:'finger', parameters:{ pointerType:'touch' }, actions:[{ type:'pointerMove', duration:0, x, y }, { type:'pointerDown', button:0 }, { type:'pause', duration:90 }, { type:'pointerUp', button:0 }] }] }); await wait(1200); const got = await js('return globalThis.touched.splice(0)'); say('touch at', x, y, 'arrived as', JSON.stringify(got)); return got }
+      const { x, y } = await js(`const r = document.querySelector('${css}').getBoundingClientRect(); return { x:Math.round(r.x + r.width / 2), y:Math.round(r.y + r.height / 2) }`), got = (await at(x, y))[0]
+      if (got && Math.abs(got[2] - y) > 4) await at(2 * x - got[1], 2 * y - got[2])
+      else if (!got) for (const more of [60, 100, -60]) if ((await at(x, y + more)).length) break
+    },
+    old:async () => { const { x, y } = await js(`const r = document.querySelector('${css}').getBoundingClientRect(); return { x:Math.round(r.x + r.width / 2), y:Math.round(r.y + r.height / 2) }`); await call('POST', s + '/actions', { actions:[{ type:'pointer', id:'finger', parameters:{ pointerType:'touch' }, actions:[{ type:'pointerMove', duration:0, x, y }, { type:'pointerDown', button:0 }, { type:'pause', duration:80 }, { type:'pointerUp', button:0 }] }] }) },
     direct:() => js(`document.querySelector('${css}').click()`)
   }
   for (const [name, way] of Object.entries(ways)) { await way().catch(e => say(name, e.message)); await wait(2500); if (await js('return ' + worked)) return say(css, 'answered to', name) }
