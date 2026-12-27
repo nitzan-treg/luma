@@ -3,7 +3,7 @@ on: { push: { branches: [film] } }
 permissions: { contents: read }
 jobs:
   film:
-    strategy: { fail-fast: false, matrix: { os: [macos-15-intel] } }
+    strategy: { fail-fast: false, matrix: { os: [macos-15-intel, macos-15], job: [start, luma] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -15,7 +15,7 @@ jobs:
           npm i --no-save ffmpeg-static
           sudo killall coreaudiod; sleep 4
           SwitchAudioSource -s "BlackHole 2ch"; SwitchAudioSource -t input -s "BlackHole 2ch"; osascript -e 'set volume output volume 100'
-      - run: node film.mjs
+      - run: node film.mjs ${{ matrix.job }} v3.3.3
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "film-${{ matrix.os }}", path: out, retention-days: 1 }
+        with: { name: "film-${{ matrix.os }}-${{ matrix.job }}", path: out, retention-days: 1 }
