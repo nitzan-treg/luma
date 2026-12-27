@@ -1,7 +1,7 @@
 name: Luma on real Macs
 on:
   workflow_dispatch:
-    inputs: { only: { description: 'mac, iphone or all', default: all } }
+    inputs: { only: { description: 'mac, iphone or all', default: all }, tag: { description: 'the release to test', default: v3.3.1 } }
 permissions: { contents: read }
 jobs:
   mac:
@@ -14,7 +14,7 @@ jobs:
       - name: The app, and a loudspeaker and microphone made of software
         env: { GH_TOKEN: '${{ github.token }}', HOMEBREW_NO_AUTO_UPDATE: 1 }
         run: |
-          gh release download v3.3.0 -R "$GITHUB_REPOSITORY" -p Luma-3-Mac.zip &
+          gh release download "${{ inputs.tag }}" -R "$GITHUB_REPOSITORY" -p Luma-3-Mac.zip &
           brew install blackhole-2ch switchaudio-osx & wait
           sudo killall coreaudiod; sleep 4
           SwitchAudioSource -s "BlackHole 2ch"; SwitchAudioSource -t input -s "BlackHole 2ch"; osascript -e 'set volume output volume 100'
