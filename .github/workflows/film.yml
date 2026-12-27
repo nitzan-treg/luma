@@ -15,6 +15,7 @@ jobs:
           sudo killall coreaudiod; sleep 4
           SwitchAudioSource -s "BlackHole 2ch"; SwitchAudioSource -t input -s "BlackHole 2ch"; osascript -e 'set volume output volume 100'
       - run: node film.mjs
+        env: { TRIAL: 1 }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "film-${{ matrix.os }}", path: out, retention-days: 1 }
