@@ -1,0 +1,19 @@
+name: Film
+on: { push: { branches: [film] } }
+permissions: { contents: read }
+jobs:
+  film:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Loudspeaker and microphone made of software, a hand for the mouse
+        env: { HOMEBREW_NO_AUTO_UPDATE: 1, HOMEBREW_NO_INSTALL_CLEANUP: 1 }
+        run: |
+          brew install blackhole-2ch switchaudio-osx cliclick displayplacer jakehilborn/jakehilborn/displayplacer || brew install blackhole-2ch switchaudio-osx cliclick
+          sudo killall coreaudiod; sleep 4
+          SwitchAudioSource -s "BlackHole 2ch"; SwitchAudioSource -t input -s "BlackHole 2ch"; osascript -e 'set volume output volume 100'
+      - run: node film.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: film, path: out, retention-days: 1 }
