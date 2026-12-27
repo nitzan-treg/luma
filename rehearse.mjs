@@ -65,11 +65,12 @@ const on = () => page.evaluate(() => [...document.querySelectorAll('.tile')].map
 const choose = async want => { for (const i of [0, 1]) if (want[i]) { const now = (await on()).split(','); if (now[i] !== 'true') await page.locator('.tile').nth(i).click() } for (const i of [0, 1]) if (!want[i] && (await on()).split(',')[i] === 'true') await page.locator('.tile').nth(i).click(); return on() }
 const start = async () => { const t = Date.now(); await page.locator('#start').click(); await page.locator('#start').filter({ hasText:'Stop translation' }).waitFor({ timeout:150000 }).catch(() => {}); return Date.now() - t }
 const stop = async () => { if ((await page.locator('#start').innerText()).includes('Stop')) await page.locator('#start').click(); await wait(800) }
-const listen = async name => {
+// play: how the speech is played. during: something that happens meanwhile.
+const listen = async (name, play = ['afplay', 'speech.wav'], during = null, env = {}) => {
   await page.evaluate(() => { document.querySelector('#sure').click(); globalThis.heardAt = []; const seen = new Set(); globalThis.eye?.disconnect(); globalThis.eye = new MutationObserver(() => { for (const row of document.querySelectorAll('#lines .said')) { const text = [...row.querySelectorAll('p')].map(p => p.textContent).join(' → '); if (!seen.has(text)) { seen.add(text); heardAt.push([Date.now(), text, !row.classList.contains('draft')]) } } }); eye.observe(document.querySelector('#lines'), { subtree:true, childList:true, characterData:true, attributes:true }) })
-  const began = Date.now(), player = spawn('afplay', ['speech.wav']), load = []
+  const began = Date.now(), player = spawn(play[0], play.slice(1), { env:{ ...process.env, ...env } }), load = []
   const meter = setInterval(() => load.push(run('ps', '-Ao', '%cpu,rss,command').split('\n').filter(l => l.includes(home)).map(l => l.trim().split(/\s+/)).reduce((s, x) => [s[0] + +x[0], s[1] + x[1] / 1024], [0, 0])), 4000)
-  await wait(9000); shot(name); await new Promise(done => player.on('exit', done)); await wait(5000); clearInterval(meter)
+  await wait(9000); await during?.(); shot(name); await new Promise(done => player.on('exit', done)); await wait(5000); clearInterval(meter)
   const events = await page.evaluate(() => heardAt), lines = await page.evaluate(() => [...document.querySelectorAll('#lines .said')].map(row => [...row.querySelectorAll('p')].map(p => p.textContent)))
   const he = lines.map(l => l[0]).join(' '), rate = wrong(flat(speech.map(s => s.text).join(' ')), flat(he))
   for (const l of lines) say('   ', l.join('  →  '))
@@ -83,6 +84,13 @@ const alert = () => page.evaluate(() => { const a = document.querySelector('#ale
 // 3. A call: only the sound of the computer. The Mac asks for it once.
 await choose([false, true]); let ms = await start(); await wait(1500); shot('call-started'); check('computer sound opens', await on() === 'false,true' && !await alert(), `after ${ms} ms ${await alert()}`)
 check('the Mac asked about sound only, not about the screen', asked.some(q => /audio/i.test(q.text)) && !asked.some(q => /record.*screen/i.test(q.text)), asked.map(q => q.text).join(' // ')); await listen('call'); await stop()
+// 3b. Headphones: the call goes to another output than everything else, and the main output changes in the middle. Luma has to hear all of it.
+const main = where => run('SwitchAudioSource', '-s', where), outputs = run('SwitchAudioSource', '-a', '-t', 'output'); say('outputs:', outputs.replace(/\n/g, ', '))
+if (outputs.includes('BlackHole 16ch')) {
+  await choose([false, true]); await start(); await wait(1500)
+  await listen('output-changes', ['afplay', 'speech.wav'], () => { say('main output now:', main('BlackHole 16ch')); return wait(500) }); check('still listening after the output changed', await on() === 'false,true' && !await alert(), await alert())
+  await listen('call-on-other-output', ['play', '-q', 'speech.wav'], null, { AUDIODRIVER:'coreaudio', AUDIODEV:'BlackHole 2ch' }); await stop(); main('BlackHole 2ch'); await wait(1500)
+} else check('a second output for the headphones', false, outputs)
 // 4. A class: only the microphone
 await choose([true, false]); ms = await start(); check('microphone opens', await on() === 'true,false' && !await alert(), `after ${ms} ms ${await alert()}`); await listen('class'); await stop()
 // 5. Both, the way Luma starts by itself, while another program fills the screen
