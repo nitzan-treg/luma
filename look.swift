@@ -2,11 +2,11 @@
 import AppKit
 import Vision
 let a = CommandLine.arguments
-// look size: shows the sizes this screen can have and takes the best one, like the screen of a MacBook
+// look size: shows the sizes this screen can have and takes the best one, about as large as a MacBook's
 if a[1] == "size" {
   let id = CGMainDisplayID(), modes = CGDisplayCopyAllDisplayModes(id, [kCGDisplayShowDuplicateLowResolutionModes:true] as CFDictionary) as! [CGDisplayMode]
   print(modes.map { "\($0.width)x\($0.height)/\($0.pixelWidth)" }.joined(separator:" "))
-  for (w, h, p) in [(1440, 900, 2880), (1440, 900, 1440), (1920, 1080, 1920), (1280, 800, 1280)] {
+  for (w, h, p) in [(1600, 900, 3200), (1600, 900, 1600), (1920, 1080, 1920)] {
     if let m = modes.first(where:{ $0.width == w && $0.height == h && $0.pixelWidth == p }) {
       var c:CGDisplayConfigRef?; CGBeginDisplayConfiguration(&c); CGConfigureDisplayWithDisplayMode(c, id, m, nil); print("took", w, h, p, CGCompleteDisplayConfiguration(c, .forSession).rawValue); sleep(3); break
     }

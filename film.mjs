@@ -31,7 +31,7 @@ const press = async (x, y, label, twice) => { run('cliclick', '-e', '40', `m:${x
 const go = async (x, label, twice) => { if (!x) return false; await press(Math.round(x[1] + x[3] / 2), Math.round(x[2] + x[4] / 2), label, twice); return true }
 
 const job = process.argv[2]
-say(run('swiftc', '-O', 'look.swift', '-o', 'look') || 'eyes ready'); say('screens', run('./look', 'size'))
+say(run('swiftc', '-O', 'look.swift', '-o', 'look') || 'eyes ready'); if (run('uname', '-m') === 'arm64') say('screens', run('./look', 'size'))
 const screen = run('osascript', '-l', 'JavaScript', '-e', 'ObjC.import("AppKit"); const f = $.NSScreen.mainScreen.frame; JSON.stringify([f.size.width, f.size.height, $.NSScreen.mainScreen.backingScaleFactor])'), size = screen.startsWith('[') ? JSON.parse(screen) : [1920, 1080, 1]
 say('macOS', run('sw_vers', '-productVersion'), run('uname', '-m'), 'screen', String(size), 'gatekeeper', run('spctl', '--status'))
 apple(`tell application "Finder" to set desktop picture to POSIX file "${resolve('wallpaper.png')}"`)
