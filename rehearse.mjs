@@ -66,9 +66,9 @@ const choose = async want => { for (const i of [0, 1]) if (want[i]) { const now 
 const start = async () => { const t = Date.now(); await page.locator('#start').click(); await page.locator('#start').filter({ hasText:'Stop translation' }).waitFor({ timeout:150000 }).catch(() => {}); return Date.now() - t }
 const stop = async () => { if ((await page.locator('#start').innerText()).includes('Stop')) await page.locator('#start').click(); await wait(800) }
 // play: how the speech is played. during: something that happens meanwhile.
-const listen = async (name, play = ['afplay', 'speech.wav'], during = null, env = {}) => {
+const listen = async (name, play = ['afplay', 'speech.wav'], during = null) => {
   await page.evaluate(() => { document.querySelector('#sure').click(); globalThis.heardAt = []; const seen = new Set(); globalThis.eye?.disconnect(); globalThis.eye = new MutationObserver(() => { for (const row of document.querySelectorAll('#lines .said')) { const text = [...row.querySelectorAll('p')].map(p => p.textContent).join(' → '); if (!seen.has(text)) { seen.add(text); heardAt.push([Date.now(), text, !row.classList.contains('draft')]) } } }); eye.observe(document.querySelector('#lines'), { subtree:true, childList:true, characterData:true, attributes:true }) })
-  const began = Date.now(), player = spawn(play[0], play.slice(1), { env:{ ...process.env, ...env } }), load = []
+  const began = Date.now(), player = spawn(play[0], play.slice(1)), load = []
   const meter = setInterval(() => load.push(run('ps', '-Ao', '%cpu,rss,command').split('\n').filter(l => l.includes(home)).map(l => l.trim().split(/\s+/)).reduce((s, x) => [s[0] + +x[0], s[1] + x[1] / 1024], [0, 0])), 4000)
   await wait(9000); await during?.(); shot(name); await new Promise(done => player.on('exit', done)); await wait(5000); clearInterval(meter)
   const events = await page.evaluate(() => heardAt), lines = await page.evaluate(() => [...document.querySelectorAll('#lines .said')].map(row => [...row.querySelectorAll('p')].map(p => p.textContent)))
@@ -89,7 +89,7 @@ const main = where => run('SwitchAudioSource', '-s', where), outputs = run('Swit
 if (outputs.includes('BlackHole 16ch')) {
   await choose([false, true]); await start(); await wait(1500)
   await listen('output-changes', ['afplay', 'speech.wav'], () => { say('main output now:', main('BlackHole 16ch')); return wait(500) }); check('still listening after the output changed', await on() === 'false,true' && !await alert(), await alert())
-  await listen('call-on-other-output', ['play', '-q', 'speech.wav'], null, { AUDIODRIVER:'coreaudio', AUDIODEV:'BlackHole 2ch' }); await stop(); main('BlackHole 2ch'); await wait(1500)
+  await listen('call-on-other-output', ['./play', 'speech.wav', 'BlackHole2ch_UID']); await stop(); main('BlackHole 2ch'); await wait(1500)
 } else check('a second output for the headphones', false, outputs)
 // 4. A class: only the microphone
 await choose([true, false]); ms = await start(); check('microphone opens', await on() === 'true,false' && !await alert(), `after ${ms} ms ${await alert()}`); await listen('class'); await stop()
