@@ -2,6 +2,17 @@
 import AppKit
 import Vision
 let a = CommandLine.arguments
+// look size: shows the sizes this screen can have and takes the best one, like the screen of a MacBook
+if a[1] == "size" {
+  let id = CGMainDisplayID(), modes = CGDisplayCopyAllDisplayModes(id, [kCGDisplayShowDuplicateLowResolutionModes:true] as CFDictionary) as! [CGDisplayMode]
+  print(modes.map { "\($0.width)x\($0.height)/\($0.pixelWidth)" }.joined(separator:" "))
+  for (w, h, p) in [(1440, 900, 2880), (1440, 900, 1440), (1920, 1080, 1920), (1280, 800, 1280)] {
+    if let m = modes.first(where:{ $0.width == w && $0.height == h && $0.pixelWidth == p }) {
+      var c:CGDisplayConfigRef?; CGBeginDisplayConfiguration(&c); CGConfigureDisplayWithDisplayMode(c, id, m, nil); print("took", w, h, p, CGCompleteDisplayConfiguration(c, .forSession).rawValue); sleep(3); break
+    }
+  }
+  exit(0)
+}
 if a[1] == "scroll" {
   for _ in 0..<Int(a[3])! { CGEvent(scrollWheelEvent2Source:nil, units:.pixel, wheelCount:1, wheel1:Int32(a[2])!, wheel2:0, wheel3:0)!.post(tap:.cghidEventTap); usleep(16000) }
   exit(0)

@@ -3,7 +3,7 @@ on: { push: { branches: [film] } }
 permissions: { contents: read }
 jobs:
   film:
-    strategy: { fail-fast: false, matrix: { os: [macos-15-intel, macos-15], job: [start, luma] } }
+    strategy: { fail-fast: false, matrix: { include: [{ os: macos-15, job: start }, { os: macos-15, job: luma }, { os: macos-15-intel, job: start }] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
