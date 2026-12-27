@@ -1,0 +1,16 @@
+name: Open and close Luma
+on:
+  workflow_dispatch:
+    inputs: { tags: { description: 'releases to compare', default: 'v3.3.4 v3.4.0' }, minutes: { description: 'minutes for each', default: '7' } }
+permissions: { contents: read }
+jobs:
+  quit:
+    strategy: { fail-fast: false, matrix: { os: [macos-15-intel, macos-15] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          for t in ${{ inputs.tags }}; do gh release download "$t" -R "$GITHUB_REPOSITORY" -p Luma-3-Mac.zip -O "$t.zip" & done; wait
+          node quit.mjs ${{ inputs.minutes }} $(for t in ${{ inputs.tags }}; do echo "$t=$t.zip"; done)
