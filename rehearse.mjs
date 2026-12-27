@@ -1,0 +1,99 @@
+// Evelyn's first day with Luma, on a real Mac of GitHub: download, open, move to Applications, both questions of the Mac, a call, a class, both, a refusal, a meeting in full screen.
+// node rehearse.mjs Luma-3-Mac.zip     Hebrew is played into BlackHole, a loudspeaker and microphone made of software: what is played there also arrives at its microphone.
+import { chromium } from 'playwright-core'
+import { execFileSync, spawn } from 'node:child_process'
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { resolve } from 'node:path'
+const zip = resolve(process.argv[2]), app = 'Luma 3.app', id = 'app.lumacaptions.three', home = '/Applications/' + app, port = 9333, results = []
+mkdirSync('shots', { recursive:true })
+const wait = ms => new Promise(done => setTimeout(done, ms)), run = (...a) => { try { return execFileSync(a[0], a.slice(1), { encoding:'utf8', stdio:['ignore','pipe','pipe'], timeout:120000 }).trim() } catch (e) { return 'ERROR ' + (e.stderr || e.message).trim().slice(0, 600) } }
+const say = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a)
+const check = (name, ok, more = '') => { results.push([name, !!ok, more]); say(ok ? 'PASS' : 'FAIL', name, more) }
+let shots = 0
+const shot = name => run('screencapture', '-x', `shots/${String(++shots).padStart(2, '0')}-${name}.png`)
+const apple = text => run('osascript', '-e', text)
+const flat = s => s.replace(/[^א-ת0-9 ]/g, ' ').split(/\s+/).filter(Boolean)
+const wrong = (a, b) => { const d = Array.from({ length:b.length + 1 }, (_, i) => i); a.forEach((x, i) => { let p = d[0]; d[0] = i + 1; b.forEach((y, j) => { const q = d[j+1]; d[j+1] = Math.min(q + 1, d[j] + 1, p + (x !== y)); p = q }) }); return d.at(-1) / a.length }
+const speech = JSON.parse(readFileSync('speech.json', 'utf8'))
+
+// The questions of the Mac, read and answered like a person would
+const asked = []
+let answer = 'Allow', watching = true
+void (async () => {
+  while (watching) {
+    for (const process of ['UserNotificationCenter', 'universalAccessAuthWarn', 'CoreServicesUIAgent']) {
+      const text = apple(`tell application "System Events" to if exists process "${process}" then tell process "${process}" to if exists window 1 then return (value of static texts of window 1 as text) & " |" & (name of buttons of window 1 as text)`)
+      if (!text || text.startsWith('ERROR') || text === 'missing value') continue
+      if (asked.at(-1)?.text !== text) { asked.push({ process, text }); say('the Mac asks:', text); shot('question') }
+      const names = answer === 'Allow' ? ['Allow', 'OK', 'Open'] : ['Don’t Allow', "Don't Allow"]
+      for (const name of names) apple(`tell application "System Events" to tell process "${process}" to if exists button "${name}" of window 1 then click button "${name}" of window 1`)
+    }
+    await wait(700)
+  }
+})()
+
+say('macOS', run('sw_vers', '-productVersion'), run('uname', '-m'), run('sysctl', '-n', 'machdep.cpu.brand_string'), run('sysctl', '-n', 'hw.ncpu'), 'cores', run('sysctl', '-n', 'hw.memsize') / 2 ** 30, 'GB')
+say('sound out:', run('SwitchAudioSource', '-c'), '| in:', run('SwitchAudioSource', '-c', '-t', 'input'))
+
+// 1. As downloaded
+const down = homedir() + '/Downloads'
+mkdirSync(down, { recursive:true }); run('ditto', '-x', '-k', zip, down)
+check('the download opens', existsSync(`${down}/${app}`))
+const seal = run('codesign', '--verify', '--deep', '--strict', '--verbose=1', `${down}/${app}`); check('the seal is whole', !seal.startsWith('ERROR'), seal)
+say('Gatekeeper says:', run('spctl', '--assess', '--type', 'execute', '-vv', `${down}/${app}`)); say('kinds of code:', run('lipo', '-archs', `${down}/${app}/Contents/MacOS/Luma 3`))
+run('open', `${down}/${app}`)
+for (let i = 0; i < 60 && !run('pgrep', '-fl', home).includes('/Applications/'); i++) await wait(1000)
+check('it moves itself to Applications', existsSync(home) && run('pgrep', '-fl', 'MacOS/Luma 3').includes('/Applications/')); await wait(5000); shot('first-opened')
+apple('tell application "Luma 3" to quit'); await wait(3000)
+
+// 2. Opened as usual, with an ear for this test
+const open = async () => {
+  run('open', '-a', home, '--args', '--remote-debugging-port=' + port)
+  for (let i = 0; i < 60; i++) {
+    try {
+      const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`)
+      for (let k = 0; k < 40; k++) { const page = browser.contexts()[0]?.pages().find(p => p.url().endsWith('/home.html')); if (page) { page.setDefaultTimeout(15000); await page.locator('#start').waitFor(); return page } await wait(500) }
+    } catch { await wait(1000) }
+  }
+  throw Error('Luma did not open')
+}
+const quit = async () => { apple('tell application "Luma 3" to quit'); for (let i = 0; i < 20 && !run('pgrep', '-f', home).startsWith('ERROR'); i++) await wait(500); await wait(1500) }
+let page = await open()
+const on = () => page.evaluate(() => [...document.querySelectorAll('.tile')].map(x => x.getAttribute('aria-checked')).join())
+const choose = async want => { for (const i of [0, 1]) if (want[i]) { const now = (await on()).split(','); if (now[i] !== 'true') await page.locator('.tile').nth(i).click() } for (const i of [0, 1]) if (!want[i] && (await on()).split(',')[i] === 'true') await page.locator('.tile').nth(i).click(); return on() }
+const start = async () => { const t = Date.now(); await page.locator('#start').click(); await page.locator('#start').filter({ hasText:'Stop translation' }).waitFor({ timeout:150000 }).catch(() => {}); return Date.now() - t }
+const stop = async () => { if ((await page.locator('#start').innerText()).includes('Stop')) await page.locator('#start').click(); await wait(800) }
+const listen = async name => {
+  await page.evaluate(() => { document.querySelector('#clear').click(); globalThis.heardAt = []; const seen = new Set(); globalThis.eye?.disconnect(); globalThis.eye = new MutationObserver(() => { for (const row of document.querySelectorAll('#lines .said')) { const text = [...row.querySelectorAll('p')].map(p => p.textContent).join(' → '); if (!seen.has(text)) { seen.add(text); heardAt.push([Date.now(), text, !row.classList.contains('draft')]) } } }); eye.observe(document.querySelector('#lines'), { subtree:true, childList:true, characterData:true, attributes:true }) })
+  const began = Date.now(), player = spawn('afplay', ['speech.wav']), load = []
+  const meter = setInterval(() => load.push(run('ps', '-Ao', '%cpu,rss,command').split('\n').filter(l => l.includes(home)).map(l => l.trim().split(/\s+/)).reduce((s, x) => [s[0] + +x[0], s[1] + x[1] / 1024], [0, 0])), 4000)
+  await wait(9000); shot(name); await new Promise(done => player.on('exit', done)); await wait(5000); clearInterval(meter)
+  const events = await page.evaluate(() => heardAt), lines = await page.evaluate(() => [...document.querySelectorAll('#lines .said')].map(row => [...row.querySelectorAll('p')].map(p => p.textContent)))
+  const he = lines.map(l => l[0]).join(' '), rate = wrong(flat(speech.map(s => s.text).join(' ')), flat(he))
+  for (const l of lines) say('   ', l.join('  →  '))
+  const first = events[0] ? events[0][0] - began - speech[0].at * 1000 : null
+  check(name + ': Hebrew is heard and written in English', rate < .4 && lines.every(l => l.length > 1 && l[1]), `${Math.round(rate * 100)} % wrong Hebrew words, first words ${first} ms after the voice began, processor ${Math.round(Math.max(0, ...load.map(x => x[0])))} % of one core, memory ${Math.round(Math.max(0, ...load.map(x => x[1])))} MB`)
+  return { rate, events }
+}
+const alert = () => page.evaluate(() => { const a = document.querySelector('#alert'); return a.hidden ? '' : a.textContent })
+
+// 3. A call: only the sound of the computer. The Mac asks for it once.
+await choose([false, true]); let ms = await start(); await wait(1500); shot('call-started'); check('computer sound opens', await on() === 'false,true' && !await alert(), `after ${ms} ms ${await alert()}`)
+check('the Mac asked about sound only, not about the screen', asked.some(q => /audio/i.test(q.text)) && !asked.some(q => /record.*screen/i.test(q.text)), asked.map(q => q.text).join(' // ')); await listen('call'); await stop()
+// 4. A class: only the microphone
+await choose([true, false]); ms = await start(); check('microphone opens', await on() === 'true,false' && !await alert(), `after ${ms} ms ${await alert()}`); await listen('class'); await stop()
+// 5. Both, the way Luma starts by itself, while another program fills the screen
+await choose([true, true]); ms = await start(); check('both open', await on() === 'true,true' && !await alert(), `after ${ms} ms ${await alert()}`); await listen('both')
+apple('tell application "TextEdit" to activate'); apple('tell application "TextEdit" to make new document'); await wait(2000)
+apple('tell application "System Events" to tell process "TextEdit" to set value of attribute "AXFullScreen" of window 1 to true'); await wait(3000); await listen('full-screen'); apple('tell application "System Events" to tell process "TextEdit" to set value of attribute "AXFullScreen" of window 1 to false'); await wait(2000); await stop(); apple('tell application "TextEdit" to quit saving no')
+// 6. Closed and opened again: nothing is asked twice
+const before = asked.length; await quit(); page = await open(); ms = await start(); check('opened again: no question, both sources', asked.length === before && await on() === 'true,true' && !await alert(), `${ms} ms ${await alert()}`); await stop()
+// 7. Refused: it says so, goes on with the microphone, and leads to the right page
+await quit(); say(run('tccutil', 'reset', 'AudioCapture', id)); answer = 'Refuse'; page = await open(); ms = await start(); await wait(2500); shot('refused')
+check('refused: says so and goes on with the microphone', await on() === 'true,false' && /System Audio Recording/.test(await alert()), `${ms} ms ${await alert()}`)
+await page.locator('#allow').click().catch(() => {}); await wait(6000); shot('settings-page'); await stop(); await quit()
+watching = false
+say('----'); for (const [name, ok, more] of results) say(ok ? 'PASS' : 'FAIL', name, more)
+if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, results.map(r => `- ${r[1] ? '✅' : '❌'} ${r[0]} ${r[2]}`).join('\n') + '\n')
+process.exit(results.every(r => r[1]) ? 0 : 1)

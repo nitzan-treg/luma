@@ -1,0 +1,34 @@
+name: Luma on real Macs
+on: workflow_dispatch
+permissions: { contents: read }
+jobs:
+  mac:
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26, macos-15-intel] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: The app, and a loudspeaker and microphone made of software
+        env: { GH_TOKEN: '${{ github.token }}', HOMEBREW_NO_AUTO_UPDATE: 1 }
+        run: |
+          gh release download v3.3.0 -R "$GITHUB_REPOSITORY" -p Luma-3-Mac.zip &
+          brew install blackhole-2ch switchaudio-osx & wait
+          sudo killall coreaudiod; sleep 4
+          SwitchAudioSource -s "BlackHole 2ch"; SwitchAudioSource -t input -s "BlackHole 2ch"; osascript -e 'set volume output volume 100'
+          npm i --no-save playwright-core@1.66.1
+      - run: node rehearse.mjs Luma-3-Mac.zip
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'shots-${{ matrix.os }}', path: shots, retention-days: 3 }
+  iphone:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: gh-pages, path: site }
+      - run: sudo safaridriver --enable && xcrun simctl list devices available | grep iPhone
+      - run: node iphone.mjs site
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots-iphone, path: shots, retention-days: 3 }
