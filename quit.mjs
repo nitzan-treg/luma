@@ -1,4 +1,5 @@
 // Opens and closes Luma again and again on a real Mac, and reads the Mac's own crash reports. node quit.mjs MINUTES v3.3.4=old.zip v3.4.0=new.zip
+// FIRST=1: every round is a first start, from Downloads, with the move to Applications, closed soon after and opened again.
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -16,7 +17,21 @@ function tell(name) {
 for (const x of given) {
   const [tag, zip] = x.split('='); result[tag] = { closed:0, crashed:0, stuck:0 }
   rmSync(app, { recursive:true, force:true }); run('ditto', '-x', '-k', zip, '/Applications'); console.log(tag, run('defaults', 'read', app + '/Contents/Info', 'CFBundleShortVersionString'))
-  const end = Date.now() + minutes * 60000
+  const end = Date.now() + minutes * 60000, look = when => { const fresh = list().filter(f => !known.has(f)); for (const f of fresh) { known.add(f); result[tag].crashed++; console.log(tag, 'CRASH', when); try { tell(f) } catch (e) { console.log('   unreadable', e.message) } } }
+  if (process.env.FIRST) {
+    const down = homedir() + '/Downloads/first', data = homedir() + '/Library/Application Support/Luma 3', moved = () => existsSync(app) && run('pgrep', '-fl', 'MacOS/Luma 3$').includes('/Applications/')
+    for (let n = 0; Date.now() < end; n++) {
+      for (const old of [app, data, down]) rmSync(old, { recursive:true, force:true })
+      mkdirSync(down, { recursive:true }); run('ditto', '-x', '-k', zip, down); const after = [5000, 1500, 0, 3000][n % 4]
+      run('open', down + '/Luma 3.app'); let i = 0; for (; i < 120 && !moved(); i++) await wait(250)
+      if (i === 120) result[tag].stuck++
+      await wait(after); run('pkill', '-TERM', '-x', 'Luma 3'); await wait(4000); look('at the first start, closed ' + after + ' ms after the move')
+      run('open', '-a', app, '--args', '--remote-debugging-port=9333'); await wait(6000); run('osascript', '-e', 'tell application "Luma 3" to quit'); for (let k = 0; k < 40 && lives(); k++) await wait(250)
+      await wait(2500); look('at the second start or when it was closed'); result[tag].closed++
+      const diary = data + '/luma-log.txt'; if (existsSync(diary)) result[tag].opened = (result[tag].opened || 0) + readFileSync(diary, 'utf8').split('\n').filter(l => / {2}opened/.test(l)).length
+    }
+    await wait(4000); look('late'); console.log(tag, JSON.stringify(result[tag])); continue
+  }
   for (let n = 0; Date.now() < end; n++) {
     const after = [1200, 2500, 5000, 800, 3500, 8000][n % 6], how = n % 2 ? 'quit' : 'TERM'
     run('open', '-a', app); for (let i = 0; i < 40 && !lives(); i++) await wait(100)
