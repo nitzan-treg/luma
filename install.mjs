@@ -1,7 +1,7 @@
 // The Windows installer on a clean Windows of GitHub: install, open, no microphone, both directions, two people at once, saved session, open again, install over it, remove.
 // node install.mjs Luma-3-Windows-x64.exe     The speech is handed over in the window, because this machine has no sound card.
-import { _electron } from 'playwright-core'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { chromium } from 'playwright-core'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 const setup = resolve(process.argv[2]), results = [], home = process.env.USERPROFILE, programs = join(process.env.LOCALAPPDATA, 'Programs'), data = join(process.env.APPDATA, 'Luma 3')
@@ -23,8 +23,10 @@ ps("Get-Process 'Luma 3' -ErrorAction SilentlyContinue | Stop-Process -Force"); 
 // 2. Open it
 let app, page; const faults = []
 const open = async () => {
-  app = await _electron.launch({ executablePath:exe, timeout:60000, env:{ ...process.env, LUMA_VIEWER_LOOPBACK_ONLY:'1' } })
-  for (let i = 0; i < 200 && !(page = app.windows().find(p => p.url().endsWith('/home.html'))); i++) await wait(150)
+  // Started like by a person, with an ear for this test
+  spawn(exe, ['--remote-debugging-port=9333'], { detached:true, stdio:'ignore' }).unref(); page = null
+  for (let i = 0; i < 60 && !page; i++) { try { app = await chromium.connectOverCDP('http://127.0.0.1:9333', { timeout:10000 }); for (let k = 0; k < 40 && !(page = app.contexts()[0]?.pages().find(p => p.url().endsWith('/home.html'))); k++) await wait(250) } catch { await wait(1000) } }
+  if (!page) throw Error('Luma did not open, ' + running() + ' processes')
   page.setDefaultTimeout(20000); page.on('pageerror', e => faults.push(e.message)); await page.locator('#start').waitFor(); await wait(1500)
 }
 const shot = name => page.screenshot({ path:`shots/${name}.png` }).catch(() => {}), alert = () => page.evaluate(() => { const a = document.querySelector('#alert'); return a.hidden ? '' : a.textContent.trim() }), label = () => page.locator('#start').innerText()
@@ -62,7 +64,7 @@ await page.locator('#switch').click(); await wait(800); const other = await star
 check('English becomes Hebrew', other && got.share(english) > 70 && got.now.every(r => /[א-ת]{2}/.test(r[1])), `${got.share(english)} % of the words, first words after ${got.first} ms`); await stop(); await wait(6000)
 // 5. What was said is kept, and Luma opens again the way it was left
 const pdf = ps("(Get-ChildItem -Recurse -Filter 'Luma *.pdf' $env:USERPROFILE -ErrorAction SilentlyContinue | Select-Object -First 3 | ForEach-Object { $_.FullName + ' ' + $_.Length }) -join '; '"), saved = existsSync(join(data, 'history')) ? readdirSync(join(data, 'history')) : []; check('the session is saved, also as a PDF', saved.length && pdf.length > 5, saved.join() + ' | ' + pdf)
-const close = async () => { await app.close().catch(() => {}); await wait(2500) }; await close(); check('it closes completely', running() === 0, running() + ' left')
+const close = async () => { await page.locator('#quit').click({ timeout:8000 }).catch(() => {}); for (let i = 0; i < 24 && running(); i++) await wait(500); await app.close().catch(() => {}) }; await close(); check('it closes completely', running() === 0, running() + ' left')
 await open(); check('it opens again with the same settings', /English/.test(await hears()), await hears()); await close()
 // 6. A newer version over it, then away with it
 ;[code, seconds] = install(); await wait(5000); ps("Get-Process 'Luma 3' -ErrorAction SilentlyContinue | Stop-Process -Force"); exe = where(); await open(); check('installing it over the old one works', code === 0 && (await label()).includes('Start'), `after ${seconds} s`); await close()
