@@ -13,4 +13,4 @@ jobs:
       - env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           for t in ${{ inputs.tags }}; do gh release download "$t" -R "$GITHUB_REPOSITORY" -p Luma-3-Mac.zip -O "$t.zip" & done; wait
-          FIRST=${{ inputs.first }} node quit.mjs ${{ inputs.minutes }} $(for t in ${{ inputs.tags }}; do echo "$t=$t.zip"; done)
+          FIRST=${{ inputs.first && matrix.n }} node quit.mjs ${{ inputs.minutes }} $(for t in ${{ inputs.tags }}; do echo "$t=$t.zip"; done)

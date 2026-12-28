@@ -17,18 +17,22 @@ function tell(name) {
 for (const x of given) {
   const [tag, zip] = x.split('='); result[tag] = { closed:0, crashed:0, stuck:0 }
   rmSync(app, { recursive:true, force:true }); run('ditto', '-x', '-k', zip, '/Applications'); console.log(tag, run('defaults', 'read', app + '/Contents/Info', 'CFBundleShortVersionString'))
-  const end = Date.now() + minutes * 60000, look = when => { const fresh = list().filter(f => !known.has(f)); for (const f of fresh) { known.add(f); result[tag].crashed++; console.log(tag, 'CRASH', when); try { tell(f) } catch (e) { console.log('   unreadable', e.message) } } }
+  const end = Date.now() + minutes * 60000, look = when => { const fresh = list().filter(f => !known.has(f)); for (const f of fresh) { known.add(f); result[tag].crashed++; console.log(tag, 'CRASH', when, '|', JSON.parse(readFileSync(reports + '/' + f, 'utf8').split('\n').slice(1).join('\n')).procPath); try { tell(f) } catch (e) { console.log('   unreadable', e.message) } } }
   if (process.env.FIRST) {
     const down = homedir() + '/Downloads/first', data = homedir() + '/Library/Application Support/Luma 3', moved = () => existsSync(app) && run('pgrep', '-fl', 'MacOS/Luma 3$').includes('/Applications/')
     for (let n = 0; Date.now() < end; n++) {
       for (const old of [app, data, down]) rmSync(old, { recursive:true, force:true })
       mkdirSync(down, { recursive:true }); run('ditto', '-x', '-k', zip, down); const after = [5000, 1500, 0, 3000][n % 4]
-      run('open', down + '/Luma 3.app'); let i = 0; for (; i < 120 && !moved(); i++) await wait(250)
-      if (i === 120) result[tag].stuck++
+      // As Safari marks a download that the person has allowed. The Mac then starts it from a hidden copy.
+      if (process.env.FIRST === '2') run('xattr', '-w', 'com.apple.quarantine', '00c1;' + Math.floor(Date.now() / 1000).toString(16) + ';Safari;11111111-2222-3333-4444-555555555555', down + '/Luma 3.app')
+      const answer = run('open', down + '/Luma 3.app'); if (!n) { await wait(1500); console.log('   opened:', answer, '| runs as', run('pgrep', '-fl', 'MacOS/Luma 3$')) }
+      let i = 0; for (; i < 120 && !moved(); i++) await wait(250)
+      if (i === 120) { result[tag].stuck++; if (result[tag].stuck < 3) console.log('   did not arrive in Applications:', run('pgrep', '-fl', 'Luma 3').slice(0, 300)) }
       await wait(after); run('pkill', '-TERM', '-x', 'Luma 3'); await wait(4000); look('at the first start, closed ' + after + ' ms after the move')
       run('open', '-a', app, '--args', '--remote-debugging-port=9333'); await wait(6000); run('osascript', '-e', 'tell application "Luma 3" to quit'); for (let k = 0; k < 40 && lives(); k++) await wait(250)
       await wait(2500); look('at the second start or when it was closed'); result[tag].closed++
       const diary = data + '/luma-log.txt'; if (existsSync(diary)) result[tag].opened = (result[tag].opened || 0) + readFileSync(diary, 'utf8').split('\n').filter(l => / {2}opened/.test(l)).length
+      result[tag].arrived = (result[tag].arrived || 0) + (existsSync(app) ? 1 : 0)
     }
     await wait(4000); look('late'); console.log(tag, JSON.stringify(result[tag])); continue
   }

@@ -2,7 +2,7 @@
 // node rehearse.mjs Luma-3-Mac.zip     Hebrew is played into BlackHole, a loudspeaker and microphone made of software: what is played there also arrives at its microphone.
 import { chromium } from 'playwright-core'
 import { execFileSync, spawn } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { resolve } from 'node:path'
 const zip = resolve(process.argv[2]), app = 'Luma 3.app', id = 'app.lumacaptions.three', home = '/Applications/' + app, port = 9333, results = []
@@ -104,6 +104,11 @@ await quit(); say(run('tccutil', 'reset', 'AudioCapture', id)); answer = 'Refuse
 check('refused: says so and goes on with the microphone', await on() === 'true,false' && /System Audio Recording/.test(await alert()), `${ms} ms ${await alert()}`)
 await page.locator('#allow').click().catch(() => {}); await wait(6000); shot('settings-page'); await stop(); await quit()
 watching = false
+// The Mac's own reports: Luma must not have broken down anywhere, also not while closing.
+await wait(6000)
+const reports = homedir() + '/Library/Logs/DiagnosticReports', broken = existsSync(reports) ? readdirSync(reports).filter(f => /^Luma/.test(f)) : []
+check('no crash report', !broken.length, broken.join(', '))
+const diary = homedir() + '/Library/Application Support/Luma 3/luma-log.txt'; if (existsSync(diary)) say('diary:\n' + readFileSync(diary, 'utf8').split('\n').filter(l => !l.includes('a minute')).slice(0, 60).join('\n'))
 say('----'); for (const [name, ok, more] of results) say(ok ? 'PASS' : 'FAIL', name, more)
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, results.map(r => `- ${r[1] ? '✅' : '❌'} ${r[0]} ${r[2]}`).join('\n') + '\n')
 process.exit(results.every(r => r[1]) ? 0 : 1)
