@@ -68,9 +68,9 @@ const stop = async () => { if ((await page.locator('#start').innerText()).includ
 // play: how the speech is played. during: something that happens meanwhile.
 const listen = async (name, play = ['afplay', 'speech.wav'], during = null) => {
   await page.evaluate(() => { document.querySelector('#sure').click(); globalThis.heardAt = []; const seen = new Set(); globalThis.eye?.disconnect(); globalThis.eye = new MutationObserver(() => { for (const row of document.querySelectorAll('#lines .said')) { const text = [...row.querySelectorAll('p')].map(p => p.textContent).join(' → '); if (!seen.has(text)) { seen.add(text); heardAt.push([Date.now(), text, !row.classList.contains('draft')]) } } }); eye.observe(document.querySelector('#lines'), { subtree:true, childList:true, characterData:true, attributes:true }) })
-  const began = Date.now(), player = spawn(play[0], play.slice(1)), load = []
+  const began = Date.now(), player = spawn(play[0], play.slice(1)), over = new Promise(done => player.on('exit', done)), load = []
   const meter = setInterval(() => load.push(run('ps', '-Ao', '%cpu,rss,command').split('\n').filter(l => l.includes(home)).map(l => l.trim().split(/\s+/)).reduce((s, x) => [s[0] + +x[0], s[1] + x[1] / 1024], [0, 0])), 4000)
-  await wait(9000); await during?.(); shot(name); await new Promise(done => player.on('exit', done)); await wait(5000); clearInterval(meter)
+  await wait(9000); await during?.(); shot(name); await Promise.race([over, wait(90000).then(() => say('the player did not end'))]); await wait(5000); clearInterval(meter)
   const events = await page.evaluate(() => heardAt), lines = await page.evaluate(() => [...document.querySelectorAll('#lines .said')].map(row => [...row.querySelectorAll('p')].map(p => p.textContent)))
   const he = lines.map(l => l[0]).join(' '), rate = wrong(flat(speech.map(s => s.text).join(' ')), flat(he))
   for (const l of lines) say('   ', l.join('  →  '))
