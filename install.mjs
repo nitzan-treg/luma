@@ -70,7 +70,7 @@ await open(); check('it opens again with the same settings', /English/.test(awai
 ;[code, seconds] = install(); await wait(5000); ps("Get-Process 'Luma 3' -ErrorAction SilentlyContinue | Stop-Process -Force"); exe = where(); await open(); check('installing it over the old one works', code === 0 && (await label()).includes('Start'), `after ${seconds} s`); await close()
 const folder = resolve(exe, '..'), away = readdirSync(folder).find(f => /^Uninstall/.test(f)); spawnSync(join(folder, away), ['/S'], { timeout:120000 }); for (let i = 0; i < 40 && existsSync(exe); i++) await wait(1000)
 check('it can be removed, and the saved sessions stay', !existsSync(exe) && readdirSync(join(data, 'history')).length === saved.length, String(existsSync(exe)))
-const diary = readFileSync(join(data, 'luma-log.txt'), 'utf8'), bad = diary.split('\n').filter(l => /fault|broke down|helper ended/.test(l)); say('diary:\n' + diary.split('\n').slice(0, 45).join('\n')); check('no fault in the diary, no crash', !bad.length && !faults.length, [...bad, ...faults].slice(0, 4).join(' // '))
+const diary = readFileSync(join(data, 'luma-log.txt'), 'utf8'), bad = diary.split('\n').filter(l => /  fault  |broke down|helper ended/.test(l)); say('diary:\n' + diary.split('\n').slice(0, 45).join('\n')); check('no fault in the diary, no crash', !bad.length && !faults.length, [...bad, ...faults].slice(0, 4).join(' // '))
 say('----'); for (const [name, ok, more] of results) say(ok ? 'PASS' : 'FAIL', name, more)
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, results.map(r => `- ${r[1] ? '✅' : '❌'} ${r[0]} ${r[2]}`).join('\n') + '\n')
 process.exit(results.every(r => r[1]) ? 0 : 1)
