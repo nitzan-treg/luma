@@ -97,6 +97,31 @@ await choose([true, false]); ms = await start(); check('microphone opens', await
 await choose([true, true]); ms = await start(); check('both open', await on() === 'true,true' && !await alert(), `after ${ms} ms ${await alert()}`); await listen('both')
 run('open', '-a', 'TextEdit', 'speech.txt'); await wait(4000)
 apple('tell application "System Events" to tell process "TextEdit" to set value of attribute "AXFullScreen" of window 1 to true'); await wait(3000); await listen('full-screen'); apple('tell application "System Events" to tell process "TextEdit" to set value of attribute "AXFullScreen" of window 1 to false'); await wait(2000); await stop(); run('pkill', '-x', 'TextEdit')
+// 5b. Two people at once, one in the room and one in a call on loudspeakers. Both have to be written, and this Mac has to keep up. BlackHole cannot keep them apart, so the sound is handed over in the window.
+await stop()
+await page.evaluate(async wav => {
+  const c = new AudioContext({ sampleRate:48000, sinkId:{ type:'none' } }), sound = await c.decodeAudioData(Uint8Array.from(atob(wav), x => x.charCodeAt(0)).buffer), bus = { mic:c.createGain(), computer:c.createGain() }, later = c.createDelay(1), room = c.createGain()
+  await c.resume(); later.delayTime.value = .06; room.gain.value = .4; bus.computer.connect(later).connect(room).connect(bus.mic)
+  const hiss = c.createBuffer(1, 96000, 48000), data = hiss.getChannelData(0); for (let i = 0; i < data.length; i++) data[i] = (Math.random() - .5) * .001
+  const loop = c.createBufferSource(); loop.buffer = hiss; loop.loop = true; loop.connect(bus.mic); loop.start()
+  const give = kind => { const to = c.createMediaStreamDestination(); bus[kind].connect(to); return to.stream }
+  navigator.mediaDevices.getUserMedia = async () => give('mic'); navigator.mediaDevices.getDisplayMedia = async () => give('computer')
+  globalThis.speak = (kind, from, to) => { const x = c.createBufferSource(); x.buffer = sound; x.connect(bus[kind]); x.start(0, from, to - from) }
+}, readFileSync('speech.wav').toString('base64'))
+await choose([true, true]); await start(); await wait(1500)
+const parts = [], loads = [], meter = setInterval(() => loads.push(run('ps', '-Ao', '%cpu,command').split('\n').filter(l => l.includes(home)).reduce((s, l) => s + parseFloat(l), 0)), 3000)
+for (const [far, near] of [[1, 2], [2, 0], [0, 1]]) {
+  await page.evaluate(() => { for (const row of document.querySelectorAll('#lines .said')) row.earlier = true })
+  await page.evaluate(([a, b]) => { speak('computer', a.at - .2, a.end + .3); speak('mic', b.at - .2, b.end + .3) }, [speech[far], speech[near]])
+  const ends = Date.now() + 1000 * Math.max(speech[far].end - speech[far].at, speech[near].end - speech[near].at) + 500; await wait(ends - Date.now())
+  const rows = () => page.evaluate(() => [...document.querySelectorAll('#lines .said')].filter(row => !row.earlier).map(row => [row.className, ...[...row.querySelectorAll('p')].map(p => p.textContent)]))
+  let now = await rows(), last = Date.now(); for (let i = 0; i < 40 && Date.now() - last < 4000; i++) { await wait(500); const next = await rows(); if (JSON.stringify(next) !== JSON.stringify(now)) { now = next; last = Date.now() } }
+  const got = new Set(flat(now.map(r => r[1]).join(' '))), share = i => { const w = flat(speech[i].text); return w.filter(x => got.has(x)).length / w.length }
+  for (const r of now) say('   ', r.slice(1).join('  →  ')); parts.push([share(far), share(near), (last - ends) / 1000, now.every(r => r[2])])
+}
+clearInterval(meter)
+const middle = k => Math.round(100 * parts.reduce((s, x) => s + x[k], 0) / parts.length)
+check('two people at once, one in the room and one on loudspeakers', middle(0) > 50 && middle(1) > 50 && parts.every(x => x[3]), `right words of the call ${middle(0)} %, of the room ${middle(1)} %, last change ${parts.map(x => x[2].toFixed(1)).join(', ')} s after the last word, processor ${Math.round(Math.max(0, ...loads))} %`)
 // 6. Closed and opened again: nothing is asked twice
 const before = asked.length; await quit(); page = await open(); ms = await start(); check('opened again: no question, both sources', asked.length === before && await on() === 'true,true' && !await alert(), `${ms} ms ${await alert()}`); await stop()
 // 7. Refused: it says so, goes on with the microphone, and leads to the right page
