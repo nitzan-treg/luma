@@ -111,7 +111,7 @@ await page.evaluate(async wav => {
 await choose([true, true]); await start(); await wait(1500)
 const parts = [], loads = [], meter = setInterval(() => loads.push(run('ps', '-Ao', '%cpu,command').split('\n').filter(l => l.includes(home)).reduce((s, l) => s + parseFloat(l), 0)), 3000)
 for (const [far, near] of [[1, 2], [2, 0], [0, 1]]) {
-  await page.evaluate(() => { for (const row of document.querySelectorAll('#lines .said')) row.earlier = true })
+  await page.evaluate(() => { for (const row of document.querySelectorAll('#lines .said:not(.draft)')) row.earlier = true })
   await page.evaluate(([a, b]) => { speak('computer', a.at - .2, a.end + .3); speak('mic', b.at - .2, b.end + .3) }, [speech[far], speech[near]])
   const ends = Date.now() + 1000 * Math.max(speech[far].end - speech[far].at, speech[near].end - speech[near].at) + 500; await wait(ends - Date.now())
   const rows = () => page.evaluate(() => [...document.querySelectorAll('#lines .said')].filter(row => !row.earlier).map(row => [row.className, ...[...row.querySelectorAll('p')].map(p => p.textContent)]))
@@ -127,7 +127,7 @@ const before = asked.length; await quit(); page = await open(); ms = await start
 // 7. Refused: it says so, goes on with the microphone, and leads to the right page
 await quit(); say(run('tccutil', 'reset', 'AudioCapture', id)); answer = 'Refuse'; page = await open(); ms = await start(); await wait(2500); shot('refused')
 check('refused: says so and goes on with the microphone', await on() === 'true,false' && /System Audio Recording/.test(await alert()), `${ms} ms ${await alert()}`)
-await page.locator('#allow').click().catch(() => {}); await wait(6000); shot('settings-page'); await stop(); await quit()
+await page.locator('#allow').click().catch(() => {}); const questions = asked.length; await wait(26000); shot('settings-page'); check('refused: it does not ask again and again', asked.length === questions, asked.slice(questions).map(q => q.text).join(' // ')); await stop(); await quit()
 watching = false
 // The Mac's own reports: Luma must not have broken down anywhere, also not while closing.
 await wait(6000)

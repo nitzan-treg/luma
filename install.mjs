@@ -33,7 +33,7 @@ const shot = name => page.screenshot({ path:`shots/${name}.png` }).catch(() => {
 await open(); await shot('opened'); check('it opens', (await label()).includes('Start'), await page.evaluate(() => document.fonts.status))
 check('version', true, readFileSync(join(data, 'luma-log.txt'), 'utf8').split('\n')[0])
 // 3. No microphone in this machine: it has to say so in plain words, and stay alive
-await page.locator('#start').click(); await wait(9000); const words = await alert(), state = await label(); await shot('no-microphone'); check('without any sound device it explains itself and goes on living', running() > 0 && (words.length > 10 || state.includes('Stop')), `"${words}" ${state}`); if (state.includes('Stop')) await page.locator('#start').click()
+await page.locator('#start').click(); await wait(9000); const words = await alert(), state = await label(); await shot('no-microphone'); check('without any sound device it explains itself and goes on living', running() > 0 && (words.length > 10 || state.includes('Stop')) && !state.includes('Start'), `"${words}" ${state}`); await page.locator('#start').click(); await wait(1500); check('Stop stops it', (await label()).includes('Start'), await label())
 // 4. The sound: Hebrew from recordings, English from the voice of Windows
 ps(`Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveFile('${resolve('english.wav').replace(/\\/g, '/')}'); $s.Speak('The meeting starts at ten in the morning. Please bring the report and two copies of the budget.'); $s.Dispose()`)
 const give = async () => page.evaluate(async ([he, en]) => {
@@ -47,7 +47,7 @@ const give = async () => page.evaluate(async ([he, en]) => {
 }, [readFileSync('speech.wav').toString('base64'), readFileSync('english.wav').toString('base64')])
 const rows = () => page.evaluate(() => [...document.querySelectorAll('#lines .said')].filter(row => !row.earlier).map(row => [...row.querySelectorAll('p')].map(p => p.textContent)))
 const listen = async plays => {
-  await page.evaluate(() => { for (const row of document.querySelectorAll('#lines .said')) row.earlier = true })
+  await page.evaluate(() => { for (const row of document.querySelectorAll('#lines .said:not(.draft)')) row.earlier = true })
   const began = Date.now(), long = await page.evaluate(plays => Math.max(...plays.map(p => speak(...p))), plays); let first = 0, now = [], last = Date.now()
   while (Date.now() - began < long * 1000 + 25000 && (Date.now() - began < long * 1000 + 1500 || Date.now() - last < 4000)) { await wait(100); const next = await rows(); if (!first && next[0]?.[1]) first = Date.now() - began; if (JSON.stringify(next) !== JSON.stringify(now)) { now = next; last = Date.now() } }
   for (const r of now) say('   ', r.join('  →  ')); const got = new Set(flat(now.map(r => r[0]).join(' '))); return { now, first, late:(last - began - long * 1000) / 1000, share:text => Math.round(100 * flat(text).filter(w => got.has(w)).length / flat(text).length) }
