@@ -139,7 +139,17 @@ await start(); await wait(1500); await listen('film', ['afplay', 'english.wav'],
 busy(true); await wait(2000); await listen('film-on-a-slow-mac', ['afplay', 'english.wav'], () => wait(9000), film); await stop()
 await page.locator('#switch').click(); await wait(600); await start(); await wait(1500); await listen('class-on-a-slow-mac'); busy(false); await stop()
 // 5d. What was said is in the person's own folder, without another question. Settings and history as they look on a Mac.
-await page.locator('#gear').click(); await wait(1200); shot('settings'); await page.locator('#done').click(); await page.locator('#historyButton').click(); await wait(1500); shot('history'); await page.locator('#collapse').click(); await wait(9000)
+await page.locator('#gear').click(); await wait(1200); shot('settings'); await page.locator('#done').click(); await page.locator('#historyButton').click(); await wait(1500); shot('history')
+// A click on a word lights it up with its translation. How long does the first one take, with the list still to be loaded, and the others?
+{
+  const spots = await page.evaluate(() => [...document.querySelectorAll('#lines .said:not(.draft) > p')].flatMap(p => { const n = [...p.childNodes].find(x => x.nodeType === 3 && x.data.trim()); return n ? [...n.data.matchAll(/[A-Za-zא-ת]{4,}/g)].map(m => { const r = new Range(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length); const q = r.getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height / 2, m[0]] }) : [] }).filter(x => x[1] > 150 && x[1] < innerHeight - 40).filter((x, i, all) => i % Math.ceil(all.length / 12) === 0)), got = []
+  for (const [x, y, word] of spots) {
+    const seen = page.evaluate(() => new Promise(done => { let t = 0; addEventListener('click', () => { t = performance.now() }, { capture:true, once:true }); const both = () => { const row = document.querySelector('.picked'), all = [...document.querySelectorAll('.mate')].map(b => b.getBoundingClientRect()); return !!row && [...row.querySelectorAll('p')].filter(p => { const q = p.getBoundingClientRect(); return all.some(b => b.left + b.width / 2 > q.left - 4 && b.left + b.width / 2 < q.right + 4) }).length === 2 }, look = () => { if (t && both()) return done(Math.round(performance.now() - t)); if (t && performance.now() - t > 1500) return done(-1); requestAnimationFrame(look) }; look() }))
+    await wait(60); await page.mouse.click(x, y); got.push([word, await seen])
+  }
+  shot('click'); const good = got.filter(x => x[1] >= 0); check('a click on a word shows its translation', got.length > 5 && good.length >= got.length * .7, `${good.length} of ${got.length}, first ${got[0]?.[1]} ms, the others at most ${Math.max(...good.slice(1).map(x => x[1]))} ms: ${got.map(x => x[0] + (x[1] < 0 ? ' -' : '')).join(', ')}`)
+}
+await page.locator('#collapse').click(); await wait(9000)
 const place = homedir() + '/Ktuviti', kept = existsSync(place) ? readdirSync(place, { recursive:true }).map(String) : []; check('everything is saved in the folder Ktuviti', kept.some(f => f.endsWith('.pdf')) && kept.some(f => f.endsWith('.jsonl')), kept.length + ' files, ' + kept.filter(f => f.endsWith('.pdf')).length + ' PDF'); check('no other question of the Mac', asked.every(q => /audio|microphone/i.test(q.text)), asked.map(q => q.text.slice(0, 60)).join(' // '))
 // 6. Closed and opened again: nothing is asked twice
 const before = asked.length; await quit(); page = await open(); ms = await start(); check('opened again: no question, both sources', asked.length === before && await on() === 'true,true' && !await alert(), `${ms} ms ${await alert()}`); await stop()
