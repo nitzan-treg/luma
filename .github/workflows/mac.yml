@@ -1,7 +1,7 @@
 name: Ktuviti on real Macs
 on:
   workflow_dispatch:
-    inputs: { only: { description: 'mac, iphone or all', default: all }, tag: { description: 'the release to test', default: v4.4.0 } }
+    inputs: { only: { description: 'mac, iphone or all', default: all }, tag: { description: 'the release to test', default: v4.4.1 } }
 permissions: { contents: read }
 jobs:
   mac:

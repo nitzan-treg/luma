@@ -1,7 +1,7 @@
 name: Open and close Ktuviti
 on:
   workflow_dispatch:
-    inputs: { tags: { description: 'releases to compare', default: 'v4.4.0' }, minutes: { description: 'minutes for each', default: '7' }, first: { description: '1: every round is a first start', default: '' } }
+    inputs: { tags: { description: 'releases to compare', default: 'v4.4.1' }, minutes: { description: 'minutes for each', default: '7' }, first: { description: '1: every round is a first start', default: '' } }
 permissions: { contents: read }
 jobs:
   quit:
