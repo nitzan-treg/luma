@@ -1,7 +1,7 @@
-name: Open and close Luma
+name: Open and close Ktuviti
 on:
   workflow_dispatch:
-    inputs: { tags: { description: 'releases to compare', default: 'v3.3.4 v3.4.0' }, minutes: { description: 'minutes for each', default: '7' }, first: { description: '1: every round is a first start', default: '' } }
+    inputs: { tags: { description: 'releases to compare', default: 'v4.4.0' }, minutes: { description: 'minutes for each', default: '7' }, first: { description: '1: every round is a first start', default: '' } }
 permissions: { contents: read }
 jobs:
   quit:
@@ -12,5 +12,5 @@ jobs:
       - uses: actions/checkout@v4
       - env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          for t in ${{ inputs.tags }}; do gh release download "$t" -R "$GITHUB_REPOSITORY" -p Luma-3-Mac.zip -O "$t.zip" & done; wait
+          for t in ${{ inputs.tags }}; do gh release download "$t" -R "$GITHUB_REPOSITORY" -p Ktuviti-Mac.zip -O "$t.zip" & done; wait
           FIRST=${{ inputs.first && matrix.n }} node quit.mjs ${{ inputs.minutes }} $(for t in ${{ inputs.tags }}; do echo "$t=$t.zip"; done)
