@@ -73,13 +73,18 @@ try {
   // How old is the newest text? The last change of the text against the end of the last sentence
   const late = await js(`return rows.at(-1)[0] - began`); say('last change of the text', Math.round(late / 100) / 10 - he.at(-1).end, 's after the last word'); check(late / 1000 - he.at(-1).end < 8, 'the text keeps up with the voice')
   say('memory in MB:', JSON.stringify(memory())); say('processor:', sh('top -b -n 1 -m 8 -o %CPU,RES,NAME').split('\n').slice(-8).map(x => x.trim()).join(' | '))
-  check(/ktuviti/.test(sh('dumpsys activity services app.ktuviti | grep -i isForeground=true || true') + sh('dumpsys notification --noredact | grep -i "Ktuviti is listening" || true')), 'the notice "Ktuviti is listening" is there')
+  const service = sh('dumpsys activity services app.ktuviti'), notes = sh('dumpsys notification --noredact'); if (!check(/isForeground=true/.test(service) && /pkg=app\.ktuviti/.test(notes), 'the notice "Ktuviti is listening" is there')) say(service.split('\n').filter(x => /oreground|ServiceRecord/.test(x)).join(' | ').slice(0, 600), '| notices:', notes.split('\n').filter(x => /ktuviti/.test(x)).join(' | ').slice(0, 600))
 
   // Another app in front, then a dark screen: it goes on
   let before = (await lines()).length; sh('input keyevent KEYCODE_HOME'); await wait(1500); await js('play(1); return 1'); await wait((he.at(-1).end + 6) * 1000); got = await lines(); say('lines before', before, 'after', got.length)
   hit = share(he.map(x => x.text).join(' '), got.slice(before).map(l => l[0]).join(' ')); check(hit > .6, `with another app in front: ${Math.round(hit * 100)} % of the words`)
   before = got.length; sh('input keyevent KEYCODE_POWER'); await wait(2500); say('screen:', sh('dumpsys power | grep -m1 mWakefulness=').trim()); await js('play(1); return 1'); await wait((he.at(-1).end + 6) * 1000); got = await lines(); hit = share(he.map(x => x.text).join(' '), got.slice(before).map(l => l[0]).join(' ')); check(hit > .6, `with a dark screen: ${Math.round(hit * 100)} % of the words`)
   sh('input keyevent KEYCODE_WAKEUP'); sh('wm dismiss-keyguard'); await wait(1500)
+
+  // Android throws the window away and makes a new one, as it does when the colors of the phone change
+  before = (await lines()).length; const bars = 'com.android.internal.systemui.navbar.threebutton'; sh('logcat -c'); sh(`cmd overlay enable-exclusive --category ${bars}`); await wait(5000)
+  const anew = /relaunch.*app\.ktuviti/i.test(sh('logcat -d')); say('the window was made anew:', anew); shot('6-made-anew'); check(await start() === 'Stop' && (await lines()).length === before, 'a new window goes on where the old one was' + (anew ? '' : ' (this Android did not make a new one)'))
+  places.clear(); await js('play(1); return 1'); await wait((he.at(-1).end + 6) * 1000); got = await lines(); hit = share(he.map(x => x.text).join(' '), got.slice(before).map(l => l[0]).join(' ')); check(hit > .6, `in the new window: ${Math.round(hit * 100)} % of the words`)
 
   // The Stop button in the notice
   sh('cmd statusbar expand-notifications'); await wait(2500); shot('7-notice'); let stopped = await press(/stop translation/i, 3)
