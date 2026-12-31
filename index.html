@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en" data-store="luma-models-7273674a26">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="icon.png">
+  <title>Luma</title>
+  <meta name="description" content="Live English subtitles for spoken Hebrew"><meta name="robots" content="noindex,nofollow">
+  <meta property="og:title" content="Luma"><meta property="og:description" content="Live English subtitles for spoken Hebrew. Tap to open."><meta property="og:type" content="website"><meta property="og:url" content="https://nitzan-treg.github.io/luma/"><meta property="og:image" content="https://nitzan-treg.github.io/luma/icon-512.png">
+  <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><meta name="apple-mobile-web-app-title" content="Luma"><meta name="mobile-web-app-capable" content="yes">
+  <link rel="stylesheet" href="page.css">
+  <link rel="stylesheet" href="fonts.css">
+  <link rel="stylesheet" href="home.css">
+  <script type="module" src="page.js"></script>
+</head>
+<body>
+  <main id="app">
+    <header id="top">
+      <h1>Luma</h1>
+      <span id="checkStatus" hidden role="status"></span>
+      <div id="ear" hidden><span class="meter"><i></i><i></i><i></i><i></i></span><b></b></div>
+      <button id="gear" aria-label="Settings" title="Settings"><i data-icon="gear"></i></button>
+      <button class="window" id="minimize" aria-label="Minimize" title="Minimize"><i data-icon="minus"></i></button>
+      <button class="window" id="quit" aria-label="Quit Luma" title="Quit Luma"><i data-icon="close"></i></button>
+    </header>
+
+    <section id="way" aria-label="Direction">
+      <div class="half" id="hears"><small><i data-icon="wave"></i>Hears</small><div class="name"><i class="flag"></i><b></b></div></div>
+      <div class="half" id="writes"><small><i data-icon="text"></i>Writes</small><div class="name"><i class="flag"></i><b></b></div></div>
+      <div id="middle"><button id="switch"><i data-icon="swap"></i>Switch</button><i id="arrow" data-icon="long"></i></div>
+    </section>
+
+    <section id="sources" aria-labelledby="listen">
+      <h2 id="listen">Listen to</h2>
+      <div id="tiles">
+        <button class="tile" role="checkbox" data-source="mic"><i data-icon="mic"></i><span><b>Microphone</b><small>People near you</small></span><i class="flip" aria-hidden="true"></i><span class="meter" hidden><i></i><i></i><i></i><i></i></span></button>
+        <button class="tile" role="checkbox" data-source="computer"><i data-icon="computer"></i><span><b>Computer</b><small>Calls and videos</small></span><i class="flip" aria-hidden="true"></i><span class="meter" hidden><i></i><i></i><i></i><i></i></span></button>
+      </div>
+    </section>
+
+    <section id="session" aria-label="History">
+      <header><h2>History</h2><span id="kept"></span><button id="earlier">Earlier</button><button id="copy">Copy</button><button id="clear">Clear</button><button id="collapse">Done</button></header>
+      <div id="box">
+        <div id="paint"></div>
+        <div id="sample" aria-hidden="true"></div>
+        <div id="lines" class="lines" tabindex="0" role="log" aria-live="off" aria-label="Everything that was said" hidden></div>
+        <button id="historyButton" aria-expanded="false"><i data-icon="expand"></i><span>Expand history</span></button>
+        <button id="newest" hidden><i data-icon="down"></i>Newest</button>
+      </div>
+    </section>
+
+    <section id="look" aria-label="Subtitle look">
+      <label class="control" title="Size"><i class="mark" data-icon="size"></i><input type="range" id="size" min="22" max="52" step="2" aria-label="Subtitle size"></label>
+      <label class="control" title="Opacity"><i class="mark" data-icon="half"></i><input type="range" id="opacity" min="10" max="100" step="5" aria-label="Subtitle opacity"></label>
+      <div><button class="control" id="fgButton" aria-haspopup="true" aria-expanded="false" aria-label="Text color" title="Text color"><span class="swatch"></span><i class="mark" data-icon="letter"></i></button>
+        <div class="pop colors" id="fgPop" hidden><div id="fg" role="radiogroup" aria-label="Text color"></div><p class="hard" hidden>Hard to read on this background</p></div></div>
+      <div><button class="control" id="bgButton" aria-haspopup="true" aria-expanded="false" aria-label="Background color" title="Background color"><span class="swatch"></span><i class="mark" data-icon="fill"></i></button>
+        <div class="pop colors" id="bgPop" hidden><div id="bg" role="radiogroup" aria-label="Background color"></div><p class="hard" hidden>The text is hard to read on this</p></div></div>
+    </section>
+
+    <div id="tip" hidden><p>While a call or video is speaking, the microphone rests, so voices aren’t heard twice.</p><button id="tipDone">Got it</button></div>
+    <p id="alert" role="alert" hidden></p>
+    <button id="allow" hidden>Open System Settings</button>
+
+    <footer><button id="leave" hidden>Done</button><div id="hint" hidden></div><button id="start"><span></span><i></i></button></footer>
+    <p class="hidden" id="say" role="status"></p>
+
+    <div id="sheet" role="dialog" aria-label="Settings" hidden><div id="settings">
+      <header><h1>Settings</h1><button id="done">Done</button></header>
+      <h2>Sound</h2>
+      <label class="set">Which microphone <span class="select"><select id="deviceId"></select><i data-icon="down"></i></span></label>
+      <h2>Subtitles</h2>
+      <div class="set">Font <div class="pick"><button class="control" id="fontButton" aria-haspopup="true" aria-expanded="false"><span></span><i data-icon="down"></i></button>
+        <div class="pop below" id="fontPop" role="radiogroup" aria-label="Font" hidden></div></div></div>
+      <label class="set" id="spokenRow">Also show the spoken words <input type="checkbox" class="switch" role="switch" id="spoken"></label>
+      <label class="set" id="captionsRow">Write Hebrew, don’t translate <input type="checkbox" class="switch" role="switch" id="captions"></label>
+      <label class="set">Words stay fully visible <span class="range"><input type="range" id="hold" min="1" max="10" step="0.5"><output for="hold"></output></span></label>
+      <label class="set">Then fade away over <span class="range"><input type="range" id="fade" min="1" max="15" step="0.5"><output for="fade"></output></span></label>
+      <div class="set" id="rowsRow">Most rows on screen <div class="seg" role="radiogroup" aria-label="Most rows on screen"><label><input type="radio" name="rows" value="1">1</label><label><input type="radio" name="rows" value="2">2</label><label><input type="radio" name="rows" value="3">3</label></div></div>
+      <div class="set">New words appear <div class="seg" role="radiogroup" aria-label="New words appear"><label><input type="radio" name="timing" value="live">As they’re said</label><label><input type="radio" name="timing" value="phrases">After a pause</label></div></div>
+      <label class="set" id="shadeRow">Background strength <span class="range"><input type="range" id="shade" min="0" max="100" step="5"><output for="shade"></output></span></label>
+      <h2>Screen</h2>
+      <div class="set" id="positionRow">Position <div class="seg" role="radiogroup" aria-label="Position"><label><input type="radio" name="position" value="top">Top</label><label><input type="radio" name="position" value="bottom">Bottom</label></div></div>
+      <label class="set" id="displayRow">Display <span class="select"><select id="display"></select><i data-icon="down"></i></span></label>
+      <div class="set">English flag <div class="seg" role="radiogroup" aria-label="English flag"><label><input type="radio" name="flag" value="us">US</label><label><input type="radio" name="flag" value="uk">UK</label></div></div>
+      <div id="phone"></div>
+      <h2>Saved text</h2>
+      <label class="set">Save every session <input type="checkbox" class="switch" role="switch" id="keep"></label>
+      <div class="set" id="folderRow">PDF folder <span class="path" id="folder"></span><button id="choose">Change</button></div>
+      <div class="set" id="keysRow">Hide or show Luma <span id="keys"></span></div>
+      <p class="about">Everything runs on this device, also without internet. Only the text is saved, never the sound.</p>
+      <details id="credits"><summary>Credits and licenses</summary><pre></pre></details>
+    </div></div>
+
+    <div id="past" role="dialog" aria-label="History" hidden></div>
+  </main>
+</body>
+</html>
