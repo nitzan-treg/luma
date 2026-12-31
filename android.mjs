@@ -66,6 +66,8 @@ try {
     say('files on the phone:', sh('pm path ' + PKG).trim().split('\n').map(x => x.split('/').pop()).join(', '))
   } else adb('install', '-r', file); say('installed in', Math.round((Date.now() - begin) / 1000), 's')
   sh('settings put global window_animation_scale 0.5'); sh('svc power stayon false'); sh('settings put system screen_off_timeout 1800000'); sh('logcat -c')
+  // A phone made of software is busy right after it starts: its own programs hang, and Google's services start again and take every open app with them. Wait until it is calm.
+  sh('settings put global hide_error_dialogs 1'); { let last = '', since = Date.now(); const from = since; while (Date.now() - since < 45000 && Date.now() - from < 240000) { const now = sh('pidof com.google.android.gms.persistent com.google.android.gms com.google.android.apps.nexuslauncher; true').trim(); if (now !== last) { last = now; since = Date.now() } await wait(3000) } say('the phone is calm after', Math.round((Date.now() - from) / 1000), 's') } sh('logcat -c')
   sh(`am start -n ${PKG}/.MainActivity`); await attach(); await wait(3500); shot('1-first')
   const look = await js(`return { hello:!document.querySelector('#hello').hidden, title:document.querySelector('#helloTitle').textContent, handset:document.body.classList.contains('handset'), isolated:crossOriginIsolated, cores:navigator.hardwareConcurrency, wide:innerWidth, high:innerHeight, dpr:devicePixelRatio, ua:navigator.userAgent }`); say(JSON.stringify(look))
   check(look.hello && look.handset, 'the first page is there, and it knows that this is a phone'); await tap('#hello .go'); check(await js(`return document.querySelector('#hello').hidden`), 'a finger closes the first page'); await wait(600); shot('2-start')
