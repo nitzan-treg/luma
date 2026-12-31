@@ -1,0 +1,27 @@
+name: Ktuviti on an iPhone
+on:
+  workflow_dispatch:
+    inputs: { tag: { description: 'hidden draft release with the app and its iPhone part', default: android-test }, minutes: { description: 'how long it listens at the end', default: '2' }, os: { description: 'machine', default: macos-26 } }
+permissions: { contents: write }
+jobs:
+  phone:
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: The window out of the hidden draft
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release download "${{ inputs.tag }}" -R "$GITHUB_REPOSITORY" -p Ktuviti-test.apk -p Ktuviti-ios.zip
+          unzip -q Ktuviti-ios.zip -d ios; unzip -q Ktuviti-test.apk 'assets/web/*'; mv assets/web ios/web; du -sh ios/web; rm Ktuviti-test.apk
+          ls /Applications | grep Xcode; xcodebuild -version; xcrun simctl list devices available | grep -E 'iOS|iPhone' | head -30
+      - name: Build for the simulator
+        run: cd ios && xcodebuild -project Ktuviti.xcodeproj -scheme Ktuviti -configuration Debug -sdk iphonesimulator -derivedDataPath ../made ARCHS=arm64 build 2>&1 | grep -E 'error|warning: [^M]|BUILD|Ktuviti.app$' | head -40
+      - name: Build for a real iPhone, without a signature
+        run: |
+          cd ios && xcodebuild -project Ktuviti.xcodeproj -scheme Ktuviti -configuration Release -sdk iphoneos -derivedDataPath ../made CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E 'error|warning: [^M]|BUILD' | head -40
+          cd ../made/Build/Products/Release-iphoneos && plutil -p Ktuviti.app/Info.plist | grep -E 'Identifier|Version|Minimum|Background|audio|SDK' ; du -sh Ktuviti.app; ls Ktuviti.app | head -30
+      - run: node iphone-app.mjs made/Build/Products/Debug-iphonesimulator/Ktuviti.app ${{ inputs.minutes }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots-iphone-app, path: shots, retention-days: 3 }

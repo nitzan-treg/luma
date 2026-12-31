@@ -1,4 +1,4 @@
-name: Luma on a clean Windows
+name: Ktuviti on a clean Windows
 on:
   workflow_dispatch:
     inputs: { tag: { description: 'the draft with the installer', default: win-test } }
@@ -14,9 +14,9 @@ jobs:
         shell: bash
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          gh release download "${{ inputs.tag }}" -R "$GITHUB_REPOSITORY" -p Luma-3-Windows-x64.exe; sha256sum Luma-3-Windows-x64.exe
+          gh release download "${{ inputs.tag }}" -R "$GITHUB_REPOSITORY" -p Ktuviti-Windows-x64.exe; sha256sum Ktuviti-Windows-x64.exe
           npm i --no-save playwright-core@1.66.1
-      - run: node install.mjs Luma-3-Windows-x64.exe
+      - run: node install.mjs Ktuviti-Windows-x64.exe
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'shots-${{ matrix.os }}', path: shots, retention-days: 3 }

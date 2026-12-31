@@ -1,0 +1,33 @@
+name: Ktuviti on an Android phone
+on:
+  workflow_dispatch:
+    inputs: { tag: { description: 'hidden draft release with Ktuviti-test.apk', default: android-test }, levels: { description: 'Android versions', default: '["34","36"]' }, minutes: { description: 'how long it listens at the end', default: '3' } }
+permissions: { contents: write }
+jobs:
+  phone:
+    strategy: { fail-fast: false, matrix: { api: '${{ fromJSON(inputs.levels) }}' } }
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: The app out of the hidden draft, and a phone made of software
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost; df -h / | tail -1
+          gh release download "${{ inputs.tag }}" -R "$GITHUB_REPOSITORY" -p Ktuviti-test.apk; ls -la
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          cores: 4
+          ram-size: 6144M
+          disk-size: 12G
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          disable-animations: false
+          script: node android.mjs Ktuviti-test.apk ${{ matrix.api }} ${{ inputs.minutes }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'shots-android-${{ matrix.api }}', path: shots, retention-days: 3 }

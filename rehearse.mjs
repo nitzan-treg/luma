@@ -55,7 +55,7 @@ const open = async () => {
   for (let i = 0; i < 60; i++) {
     try {
       const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`)
-      for (let k = 0; k < 40; k++) { const page = browser.contexts()[0]?.pages().find(p => p.url().endsWith('/home.html')); if (page) { page.setDefaultTimeout(15000); await page.locator('#start').waitFor(); return page } await wait(500) }
+      for (let k = 0; k < 40; k++) { const page = browser.contexts()[0]?.pages().find(p => p.url().endsWith('/home.html')); if (page) { page.setDefaultTimeout(15000); await page.locator('#start').waitFor(); const go = page.locator('#hello .go'); if (await go.isVisible()) { shot('first-page'); await go.click() } return page } await wait(500) }
     } catch { await wait(1000) }
   }
   throw Error('Ktuviti did not open')

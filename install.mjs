@@ -1,24 +1,24 @@
 // The Windows installer on a clean Windows of GitHub: install, open, no microphone, both directions, two people at once, saved session, open again, install over it, remove.
-// node install.mjs Luma-3-Windows-x64.exe     The speech is handed over in the window, because this machine has no sound card.
+// node install.mjs Ktuviti-Windows-x64.exe     The speech is handed over in the window, because this machine has no sound card.
 import { chromium } from 'playwright-core'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-const setup = resolve(process.argv[2]), results = [], home = process.env.USERPROFILE, programs = join(process.env.LOCALAPPDATA, 'Programs'), data = join(process.env.APPDATA, 'Luma 3')
+const setup = resolve(process.argv[2]), results = [], home = process.env.USERPROFILE, programs = join(process.env.LOCALAPPDATA, 'Programs'), data = join(process.env.APPDATA, 'Ktuviti')
 mkdirSync('shots', { recursive:true })
 const wait = ms => new Promise(done => setTimeout(done, ms)), say = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a), check = (name, ok, more = '') => { results.push([name, !!ok, more]); say(ok ? 'PASS' : 'FAIL', name, more) }
 const ps = text => { try { return execFileSync('powershell', ['-NoProfile', '-Command', text], { encoding:'utf8', timeout:120000 }).trim() } catch (e) { return 'ERROR ' + String(e.stderr || e.message).slice(0, 300) } }
 const flat = s => s.toLowerCase().replace(/[^א-תa-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean), speech = JSON.parse(readFileSync('speech.json', 'utf8'))
-const running = () => Number(ps("@(Get-Process 'Luma 3' -ErrorAction SilentlyContinue).Count"))
-const where = () => existsSync(programs) ? readdirSync(programs).map(d => join(programs, d, 'Luma 3.exe')).find(existsSync) : null
+const running = () => Number(ps("@(Get-Process 'Ktuviti' -ErrorAction SilentlyContinue).Count"))
+const where = () => existsSync(programs) ? readdirSync(programs).map(d => join(programs, d, 'Ktuviti.exe')).find(existsSync) : null
 say(ps('(Get-CimInstance Win32_OperatingSystem).Caption + " " + (Get-CimInstance Win32_OperatingSystem).Version'), ps('(Get-CimInstance Win32_Processor).Name'), process.env.NUMBER_OF_PROCESSORS, 'threads', ps('[math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory/1GB)'), 'GB')
 
 // 1. Install
 const install = () => { const t = Date.now(), r = spawnSync(setup, ['/S'], { timeout:600000 }); return [r.status, Math.round((Date.now() - t) / 1000)] }
 let [code, seconds] = install(); await wait(6000); let exe = where()
 check('it installs', code === 0 && exe, `exit ${code} after ${seconds} s, ${exe}`)
-const links = [join(home, 'Desktop', 'Luma 3.lnk'), join(process.env.APPDATA, 'Microsoft/Windows/Start Menu/Programs/Luma 3.lnk')].map(existsSync); check('icons on the desktop and in the Start menu', links.every(Boolean), links.join())
-ps("Get-Process 'Luma 3' -ErrorAction SilentlyContinue | Stop-Process -Force"); await wait(1500)
+const links = [join(home, 'Desktop', 'Ktuviti.lnk'), join(process.env.APPDATA, 'Microsoft/Windows/Start Menu/Programs/Ktuviti.lnk')].map(existsSync); check('icons on the desktop and in the Start menu', links.every(Boolean), links.join())
+ps("Get-Process 'Ktuviti' -ErrorAction SilentlyContinue | Stop-Process -Force"); await wait(1500)
 
 // 2. Open it
 let app, page; const faults = []
@@ -26,8 +26,9 @@ const open = async () => {
   // Started like by a person, with an ear for this test
   spawn(exe, ['--remote-debugging-port=9333'], { detached:true, stdio:'ignore' }).unref(); page = null
   for (let i = 0; i < 60 && !page; i++) { try { app = await chromium.connectOverCDP('http://127.0.0.1:9333', { timeout:10000 }); for (let k = 0; k < 40 && !(page = app.contexts()[0]?.pages().find(p => p.url().endsWith('/home.html'))); k++) await wait(250) } catch { await wait(1000) } }
-  if (!page) throw Error('Luma did not open, ' + running() + ' processes')
+  if (!page) throw Error('Ktuviti did not open, ' + running() + ' processes')
   page.setDefaultTimeout(20000); page.on('pageerror', e => faults.push(e.message)); await page.locator('#start').waitFor(); await wait(1500)
+  const go = page.locator('#hello .go'); if (await go.isVisible()) { await page.screenshot({ path:'shots/first-page.png' }).catch(() => {}); await go.click(); await wait(500) }
 }
 const shot = name => page.screenshot({ path:`shots/${name}.png` }).catch(() => {}), alert = () => page.evaluate(() => { const a = document.querySelector('#alert'); return a.hidden ? '' : a.textContent.trim() }), label = () => page.locator('#start').innerText()
 await open(); await shot('opened'); check('it opens', (await label()).includes('Start'), await page.evaluate(() => document.fonts.status))
@@ -62,12 +63,12 @@ const pairs = []; for (const [far, near] of [[1, 2], [2, 0], [0, 1]]) { const g 
 await shot('two-people'); const mean = k => Math.round(pairs.reduce((s, p) => s + p[k], 0) / 3); check('two people at once', mean(0) > 55 && mean(1) > 55, `computer ${mean(0)} %, room ${mean(1)} %, last change ${pairs.map(p => p[2].toFixed(1)).join(', ')} s after the last word`); await stop()
 await page.locator('#switch').click(); await wait(800); const other = await start(); got = await listen([['en', 'mic']]); await shot('english'); const english = 'The meeting starts at ten in the morning. Please bring the report and two copies of the budget.'
 check('English becomes Hebrew', other && got.share(english) > 70 && got.now.every(r => /[א-ת]{2}/.test(r[1])), `${got.share(english)} % of the words, first words after ${got.first} ms`); await stop(); await wait(6000)
-// 5. What was said is kept, and Luma opens again the way it was left
-const pdf = ps("(Get-ChildItem -Recurse -Filter 'Luma *.pdf' $env:USERPROFILE -ErrorAction SilentlyContinue | Select-Object -First 3 | ForEach-Object { $_.FullName + ' ' + $_.Length }) -join '; '"), saved = existsSync(join(data, 'history')) ? readdirSync(join(data, 'history')) : []; check('the session is saved, also as a PDF', saved.length && pdf.length > 5, saved.join() + ' | ' + pdf)
+// 5. What was said is kept, and Ktuviti opens again the way it was left
+const pdf = ps("(Get-ChildItem -Recurse -Filter 'Ktuviti *.pdf' $env:USERPROFILE -ErrorAction SilentlyContinue | Select-Object -First 3 | ForEach-Object { $_.FullName + ' ' + $_.Length }) -join '; '"), saved = existsSync(join(data, 'history')) ? readdirSync(join(data, 'history')) : []; check('the session is saved, also as a PDF', saved.length && pdf.length > 5, saved.join() + ' | ' + pdf)
 const close = async () => { await page.locator('#quit').click({ timeout:8000 }).catch(() => {}); for (let i = 0; i < 24 && running(); i++) await wait(500); await app.close().catch(() => {}) }; await close(); check('it closes completely', running() === 0, running() + ' left')
 await open(); check('it opens again with the same settings', /English/.test(await hears()), await hears()); await close()
 // 6. A newer version over it, then away with it
-;[code, seconds] = install(); await wait(5000); ps("Get-Process 'Luma 3' -ErrorAction SilentlyContinue | Stop-Process -Force"); exe = where(); await open(); check('installing it over the old one works', code === 0 && (await label()).includes('Start'), `after ${seconds} s`); await close()
+;[code, seconds] = install(); await wait(5000); ps("Get-Process 'Ktuviti' -ErrorAction SilentlyContinue | Stop-Process -Force"); exe = where(); await open(); check('installing it over the old one works', code === 0 && (await label()).includes('Start'), `after ${seconds} s`); await close()
 const folder = resolve(exe, '..'), away = readdirSync(folder).find(f => /^Uninstall/.test(f)); spawnSync(join(folder, away), ['/S'], { timeout:120000 }); for (let i = 0; i < 40 && existsSync(exe); i++) await wait(1000)
 check('it can be removed, and the saved sessions stay', !existsSync(exe) && readdirSync(join(data, 'history')).length === saved.length, String(existsSync(exe)))
 const diary = readFileSync(join(data, 'luma-log.txt'), 'utf8'), bad = diary.split('\n').filter(l => /  fault  |broke down|helper ended/.test(l)); say('diary:\n' + diary.split('\n').slice(0, 45).join('\n')); check('no fault in the diary, no crash', !bad.length && !faults.length, [...bad, ...faults].slice(0, 4).join(' // '))
