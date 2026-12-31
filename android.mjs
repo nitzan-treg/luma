@@ -1,12 +1,14 @@
 // Ktuviti on an Android phone made of software (GitHub, android.yml). node android.mjs APK ANDROID_VERSION [MINUTES]
 // Real touches through adb. The recording takes the place of the microphone inside the page, everything else is the finished app.
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 const [file, api = '?', minutes = '3'] = process.argv.slice(2), PKG = 'app.ktuviti', wait = ms => new Promise(done => setTimeout(done, ms)), say = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a)
 const adb = (...a) => execFileSync('adb', a, { maxBuffer:1e8, encoding:'utf8', timeout:600000 }), sh = line => adb('shell', line), results = []
 const check = (ok, what) => { results.push([!!ok, what]); say(ok ? 'PASS' : 'FAIL', what); return ok }
 mkdirSync('shots', { recursive:true })
 const shot = name => { try { writeFileSync(`shots/${api}-${name}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer:1e8 })) } catch (e) { say('no picture', e.message.slice(0, 100)) } }
+// Google wants to see how the person starts and stops the listening: two films of the screen (api 36 only, the pictures of the other phone are enough)
+const film = (name, seconds) => { if (api !== '36') return { end:async () => {} }; const run = spawn('adb', ['shell', 'screenrecord', '--time-limit', String(seconds), '--bit-rate', '6000000', `/sdcard/${name}.mp4`], { stdio:'ignore' }), over = new Promise(done => run.on('exit', done)); return { end:async () => { try { sh('pkill -INT screenrecord') } catch {} await Promise.race([over, wait(8000)]); await wait(1500); try { adb('pull', `/sdcard/${name}.mp4`, `shots/${name}.mp4`) } catch (e) { say('no film', e.message.slice(0, 120)) } } } }
 /* What stands on the phone's own screens: questions, the notice */
 const seen = () => { try { sh('uiautomator dump /sdcard/ui.xml > /dev/null'); return [...sh('cat /sdcard/ui.xml').matchAll(/<node [^>]*?text="([^"]*)"[^>]*?content-desc="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g)].map(([, text, about, a, b, c, d]) => ({ text:text || about, x:(+a + +c) / 2, y:(+b + +d) / 2 })) } catch { return [] } }
 const press = async (words, tries = 12) => { for (let i = 0; i < tries; i++) { const all = seen(), it = all.find(x => words.test(x.text)); if (it) { sh(`input tap ${Math.round(it.x)} ${Math.round(it.y)}`); await wait(900); return it.text } await wait(1000) } say('not found:', String(words), '| on the screen:', seen().map(x => x.text).filter(Boolean).slice(0, 12).join(' · ')) }
@@ -63,7 +65,7 @@ try {
   check(look.hello && look.handset, 'the first page is there, and it knows that this is a phone'); await tap('#hello .go'); check(await js(`return document.querySelector('#hello').hidden`), 'a finger closes the first page'); await wait(600); shot('2-start')
   check(await js(`return document.documentElement.scrollWidth <= innerWidth && document.querySelector('#start').getBoundingClientRect().bottom <= innerHeight`), 'everything fits on the screen')
 
-  await microphone('speech'); let t = Date.now(); await tap('#start'); await wait(1200); shot('3-question')
+  await microphone('speech'); const first = film('film-start', 100); let t = Date.now(); await tap('#start'); await wait(1200); shot('3-question')
   const answer = await press(/while using the app|only this time/i); check(answer, 'Android asks about the microphone: ' + answer)
   const listens = await until(async () => await start() === 'Stop', 120); say('listening after', Math.round((Date.now() - t) / 100) / 10, 's'); check(listens, 'it listens after ' + Math.round((Date.now() - t) / 1000) + ' s')
   await wait(2500); const more = seen().find(x => /allow ktuviti to send|notifications/i.test(x.text)); check(more || +api < 33, 'Android asks about the notice'); if (more) { shot('4-notice-question'); say('question about notices:', await press(/^allow$/i, 4)) }
@@ -76,7 +78,7 @@ try {
   const service = sh('dumpsys activity services app.ktuviti'), notes = sh('dumpsys notification --noredact'); if (!check(/isForeground=true/.test(service) && /pkg=app\.ktuviti/.test(notes), 'the notice "Ktuviti is listening" is there')) say(service.split('\n').filter(x => /oreground|ServiceRecord/.test(x)).join(' | ').slice(0, 600), '| notices:', notes.split('\n').filter(x => /ktuviti/.test(x)).join(' | ').slice(0, 600))
 
   // Another app in front, then a dark screen: it goes on
-  let before = (await lines()).length; sh('input keyevent KEYCODE_HOME'); await wait(1500); await js('play(1); return 1'); await wait((he.at(-1).end + 6) * 1000); got = await lines(); say('lines before', before, 'after', got.length)
+  await first.end(); let before = (await lines()).length; sh('input keyevent KEYCODE_HOME'); await wait(1500); await js('play(1); return 1'); await wait((he.at(-1).end + 6) * 1000); got = await lines(); say('lines before', before, 'after', got.length)
   hit = share(he.map(x => x.text).join(' '), got.slice(before).map(l => l[0]).join(' ')); check(hit > .6, `with another app in front: ${Math.round(hit * 100)} % of the words`)
   before = got.length; sh('input keyevent KEYCODE_POWER'); await wait(2500); say('screen:', sh('dumpsys power | grep -m1 mWakefulness=').trim()); await js('play(1); return 1'); await wait((he.at(-1).end + 6) * 1000); got = await lines(); hit = share(he.map(x => x.text).join(' '), got.slice(before).map(l => l[0]).join(' ')); check(hit > .6, `with a dark screen: ${Math.round(hit * 100)} % of the words`)
   sh('input keyevent KEYCODE_WAKEUP'); sh('wm dismiss-keyguard'); await wait(1500)
@@ -87,10 +89,10 @@ try {
   places.clear(); await js('play(1); return 1'); await wait((he.at(-1).end + 6) * 1000); got = await lines(); hit = share(he.map(x => x.text).join(' '), got.slice(before).map(l => l[0]).join(' ')); check(hit > .6, `in the new window: ${Math.round(hit * 100)} % of the words`)
 
   // The Stop button in the notice
-  sh('cmd statusbar expand-notifications'); await wait(2500); shot('7-notice'); let stopped = await press(/stop translation/i, 3)
+  const second = film('film-notice', 60); await wait(1500); sh('input keyevent KEYCODE_HOME'); await wait(2500); sh('cmd statusbar expand-notifications'); await wait(2500); shot('7-notice'); let stopped = await press(/stop translation/i, 3)
   if (!stopped) { const it = seen().find(x => /ktuviti is listening/i.test(x.text)); if (it) { sh(`input swipe ${it.x} ${it.y} ${it.x} ${it.y + 500} 300`); await wait(1500); shot('7-notice-open') } stopped = await press(/stop translation/i, 3) }
   sh('cmd statusbar collapse'); check(stopped && await until(async () => await start() === 'Start translation', 8), 'Stop in the notice stops it'); if (await start() === 'Stop') await js(`document.querySelector('#start').click()`)
-  sh(`am start -n ${PKG}/.MainActivity`); await wait(1800); shot('8-stopped'); check(!/isForeground=true/.test(sh('dumpsys activity services app.ktuviti')), 'the notice goes away')
+  sh(`am start -n ${PKG}/.MainActivity`); await wait(1800); shot('8-stopped'); await second.end(); check(!/isForeground=true/.test(sh('dumpsys activity services app.ktuviti')), 'the notice goes away')
 
   // History, a word, search, the back button
   await tap('#historyButton'); await wait(1200); shot('9-history'); check(await js(`return document.querySelector('#session').classList.contains('open') && document.querySelectorAll('#lines .said').length > 4`), 'the history opens with the lines')
