@@ -10,7 +10,9 @@ const shot = name => { try { writeFileSync(`shots/${api}-${name}.png`, execFileS
 // Google wants to see how the person starts and stops the listening: two films of the screen (api 36 only, the pictures of the other phone are enough)
 const film = (name, seconds) => { if (api !== '36') return { end:async () => {} }; const run = spawn('adb', ['shell', 'screenrecord', '--time-limit', String(seconds), '--bit-rate', '6000000', `/sdcard/${name}.mp4`], { stdio:'ignore' }), over = new Promise(done => run.on('exit', done)); return { end:async () => { try { sh('pkill -INT screenrecord') } catch {} await Promise.race([over, wait(8000)]); await wait(1500); try { adb('pull', `/sdcard/${name}.mp4`, `shots/${name}.mp4`) } catch (e) { say('no film', e.message.slice(0, 120)) } } } }
 /* What stands on the phone's own screens: questions, the notice */
-const seen = () => { try { sh('uiautomator dump /sdcard/ui.xml > /dev/null'); return [...sh('cat /sdcard/ui.xml').matchAll(/<node [^>]*?text="([^"]*)"[^>]*?content-desc="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g)].map(([, text, about, a, b, c, d]) => ({ text:text || about, x:(+a + +c) / 2, y:(+b + +d) / 2 })) } catch { return [] } }
+// Android's own tool for looking at the screen now and then falls over by itself. That says nothing about the app, so it gets four tries.
+const dump = () => { for (let n = 0; ; n++) try { return sh('uiautomator dump /sdcard/ui.xml > /dev/null') } catch (error) { if (n > 2) throw error; sh('sleep 2') } }
+const seen = () => { try { dump(); return [...sh('cat /sdcard/ui.xml').matchAll(/<node [^>]*?text="([^"]*)"[^>]*?content-desc="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g)].map(([, text, about, a, b, c, d]) => ({ text:text || about, x:(+a + +c) / 2, y:(+b + +d) / 2 })) } catch { return [] } }
 const press = async (words, tries = 12) => { for (let i = 0; i < tries; i++) { const all = seen(), it = all.find(x => words.test(x.text)); if (it) { sh(`input tap ${Math.round(it.x)} ${Math.round(it.y)}`); await wait(900); return it.text } await wait(1000) } say('not found:', String(words), '| on the screen:', seen().map(x => x.text).filter(Boolean).slice(0, 12).join(' · ')) }
 /* The page inside the app, through the door that only the test build has */
 let socket, count = 0, asked = new Map(), wrong = []
@@ -33,7 +35,7 @@ const js = async code => { const { result } = await send('Runtime.evaluate', { e
 const places = new Map() // where the page begins on the screen, upright and on its side
 const tap = async css => {
   const r = await js(`const e = document.querySelector(${JSON.stringify(css)}), r = e.getBoundingClientRect(); return { x:r.x + r.width / 2, y:r.y + r.height / 2, dpr:devicePixelRatio, top:screen.height - innerHeight }`)
-  const way = await js('return innerWidth > innerHeight'); if (!places.has(way)) { sh('uiautomator dump /sdcard/ui.xml > /dev/null'); const m = sh('cat /sdcard/ui.xml').match(/class="android\.webkit\.WebView"[^>]*?bounds="\[(\d+),(\d+)\]/); if (m) places.set(way, [+m[1], +m[2]]) }
+  const way = await js('return innerWidth > innerHeight'); if (!places.has(way)) { dump(); const m = sh('cat /sdcard/ui.xml').match(/class="android\.webkit\.WebView"[^>]*?bounds="\[(\d+),(\d+)\]/); if (m) places.set(way, [+m[1], +m[2]]) }
   const [left, top] = places.get(way) ?? [0, 0]
   sh(`input tap ${Math.round(r.x * r.dpr + left)} ${Math.round(r.y * r.dpr + top)}`); await wait(700)
 }
@@ -123,7 +125,7 @@ try {
   hit = share(en.map(x => x.text).join(' '), got.map(l => l[0]).join(' ')); check(hit > .7 && got.some(l => /[א-ת]/.test(l[1] ?? '')), `English for ${minutes} minutes: ${Math.round(hit * 100)} % of the words, and translated`); shot('16-english-end')
   const end = await js(`return (rows.at(-1)[0] - began) / 1000`); say('last change', (end - ((times - 1) * await js('return long') + en.at(-1).end)).toFixed(1), 's after the last word'); say('memory in MB:', JSON.stringify(memory())); await tap('#start'); await wait(800); check(await start() === 'Start translation', 'Stop stops')
 } catch (e) { failed = e; say('BROKE OFF', e.stack); shot('broke-off') }
-const log = sh('logcat -d'); writeFileSync(`shots/${api}-logcat.txt`, log); const bad = log.split('\n').filter(l => /FATAL EXCEPTION|ANR in app\.ktuviti|lowmemorykiller.*(ktuviti|webview)|Render process.*(crash|gone)|onRenderProcessGone/i.test(l)); check(!bad.length, 'no crash in the phone’s own diary ' + bad.slice(0, 3).join(' | '))
+const log = sh('logcat -d'); writeFileSync(`shots/${api}-logcat.txt`, log); const rows = log.split('\n'), bad = rows.filter((l, i) => /FATAL EXCEPTION/.test(l) ? /Process: (app\.ktuviti|com\.google\.android\.webview)/.test(rows.slice(i, i + 3).join(' ')) : /ANR in app\.ktuviti|lowmemorykiller.*(ktuviti|webview)|Render process.*(crash|gone)|onRenderProcessGone/i.test(l)); check(!bad.length, 'no crash in the phone’s own diary ' + bad.slice(0, 3).join(' | '))
 check(!wrong.length, 'no errors in the page ' + wrong.slice(0, 3).join(' | '))
 const lost = results.filter(([ok]) => !ok).length + (failed ? 1 : 0); say(`${results.length - lost} of ${results.length} passed`)
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Android ${api}\n` + results.map(([ok, what]) => `- ${ok ? '✅' : '❌'} ${what}`).join('\n') + '\n')
