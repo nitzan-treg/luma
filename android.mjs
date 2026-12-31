@@ -61,7 +61,8 @@ try {
   const begin = Date.now(); if (file.endsWith('.aab')) {
     // As the Play Store does it: out of the bundle come several files that fit this phone, and they are installed together
     const java = (...a) => execFileSync('java', ['-jar', 'bundletool.jar', ...a], { stdio:'inherit', timeout:900000 })
-    java('build-apks', '--bundle=' + file, '--output=phone.apks', '--connected-device'); java('install-apks', '--apks=phone.apks')
+    execFileSync('keytool', ['-genkeypair', '-keystore', 'try.p12', '-storetype', 'PKCS12', '-storepass', 'only-for-this-phone', '-alias', 'try', '-dname', 'CN=Test', '-keyalg', 'RSA', '-keysize', '2048', '-validity', '30']) // in the store Google signs
+    java('build-apks', '--ks=try.p12', '--ks-key-alias=try', '--ks-pass=pass:only-for-this-phone', '--bundle=' + file, '--output=phone.apks', '--connected-device'); java('install-apks', '--apks=phone.apks')
     say('files on the phone:', sh('pm path ' + PKG).trim().split('\n').map(x => x.split('/').pop()).join(', '))
   } else adb('install', '-r', file); say('installed in', Math.round((Date.now() - begin) / 1000), 's')
   sh('settings put global window_animation_scale 0.5'); sh('svc power stayon false'); sh('settings put system screen_off_timeout 1800000'); sh('logcat -c')
