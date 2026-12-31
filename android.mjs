@@ -66,7 +66,7 @@ try {
   await microphone('speech'); let t = Date.now(); await tap('#start'); await wait(1200); shot('3-question')
   const answer = await press(/while using the app|only this time/i); check(answer, 'Android asks about the microphone: ' + answer)
   const listens = await until(async () => await start() === 'Stop', 120); say('listening after', Math.round((Date.now() - t) / 100) / 10, 's'); check(listens, 'it listens after ' + Math.round((Date.now() - t) / 1000) + ' s')
-  const more = seen().find(x => /allow ktuviti to send|notifications/i.test(x.text)); if (more) { shot('4-notice-question'); say('question about notices:', await press(/^allow$/i, 4)) }
+  await wait(2500); const more = seen().find(x => /allow ktuviti to send|notifications/i.test(x.text)); check(more || +api < 33, 'Android asks about the notice'); if (more) { shot('4-notice-question'); say('question about notices:', await press(/^allow$/i, 4)) }
   await attach().catch(() => {}); t = Date.now()
   await js('play(1); return 1'); await wait(9000); shot('5-listening'); const he = truth('speech'); await wait((he.at(-1).end + 6) * 1000 - 9000)
   let got = await lines(); for (const l of got) say('   ', l.join('  →  ')); let hit = share(he.map(x => x.text).join(' '), got.map(l => l[0]).join(' ')); check(hit > .6 && got.some(l => l[1]), `Hebrew: ${Math.round(hit * 100)} % of the words heard, and translated`); shot('6-hebrew')

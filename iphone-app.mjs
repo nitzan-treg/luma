@@ -18,7 +18,7 @@ const microphone = name => js(`
   const raw = atob(${JSON.stringify(readFileSync(name + '.wav').toString('base64'))}), bytes = Uint8Array.from(raw, c => c.charCodeAt(0)), media = navigator.mediaDevices
   globalThis.real ??= media.getUserMedia.bind(media)
   media.getUserMedia = async want => {
-    try { const own = await real(want); globalThis.asked = 'the real microphone was opened: ' + own.getTracks()[0].label; own.getTracks().forEach(t => t.stop()) } catch (e) { globalThis.asked = 'real microphone: ' + e.name + ' ' + e.message }
+    try { const own = await real(want); globalThis.asked = 'the real microphone was opened: ' + own.getTracks()[0].label; globalThis.kept = own /* stays open, as it does for a person: iOS puts an app without a microphone to sleep as soon as another one is in front */ } catch (e) { globalThis.asked = 'real microphone: ' + e.name + ' ' + e.message }
     const sound = new AudioContext(), to = sound.createMediaStreamDestination(), data = await sound.decodeAudioData(bytes.buffer.slice(0)); await sound.resume()
     globalThis.play = (again = 1) => { let at = sound.currentTime + .1; globalThis.began = Date.now() + 100; globalThis.long = data.duration + 2; for (let i = 0; i < again; i++) { const node = sound.createBufferSource(); node.buffer = data; node.connect(to); node.start(at); at += data.duration + 2 } }
     return to.stream

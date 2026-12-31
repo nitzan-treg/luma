@@ -1,22 +1,37 @@
 name: Ktuviti on a clean Windows
 on:
   workflow_dispatch:
-    inputs: { tag: { description: 'the draft with the installer', default: win-test } }
+    inputs: { tag: { description: 'the draft with the installer', default: win-test }, file: { description: 'Ktuviti-Windows-x64.exe, or Ktuviti-Store-x64.appx for the Microsoft Store', default: Ktuviti-Windows-x64.exe } }
 permissions: { contents: write }
 jobs:
   windows:
     strategy: { fail-fast: false, matrix: { os: [windows-2022, windows-2025] } }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: The installer
         shell: bash
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          gh release download "${{ inputs.tag }}" -R "$GITHUB_REPOSITORY" -p Ktuviti-Windows-x64.exe; sha256sum Ktuviti-Windows-x64.exe
+          gh release download "${{ inputs.tag }}" -R "$GITHUB_REPOSITORY" -p "${{ inputs.file }}"; sha256sum Ktuviti-*
           npm i --no-save playwright-core@1.66.1
-      - run: node install.mjs Ktuviti-Windows-x64.exe
+      - name: A signature for this machine only (in the store Microsoft signs)
+        if: endsWith(inputs.file, 'appx')
+        shell: pwsh
+        run: |
+          $c = New-SelfSignedCertificate -Type Custom -Subject 'CN=Ktuviti-Test' -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3','2.5.29.19={text}')
+          Export-Certificate -Cert $c -FilePath test.cer | Out-Null; Import-Certificate -FilePath test.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          $kit = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\10.*\x64\signtool.exe' | Sort-Object FullName | Select-Object -Last 1
+          & $kit.FullName sign /fd SHA256 /sha1 $c.Thumbprint "${{ inputs.file }}"
+      - run: node install.mjs ${{ inputs.file }}
+      - name: Microsoft's own check of the package
+        if: always() && endsWith(inputs.file, 'appx')
+        shell: pwsh
+        run: |
+          $kit = 'C:\Program Files (x86)\Windows Kits\10\App Certification Kit\appcert.exe'; if (-not (Test-Path $kit)) { 'not on this machine'; exit 0 }
+          & $kit reset | Out-Null; & $kit test -appxpackagepath (Resolve-Path "${{ inputs.file }}") -reportoutputpath "$pwd\shots\appcert.xml"
+          if (Test-Path shots\appcert.xml) { [xml]$r = Get-Content shots\appcert.xml; "OVERALL: " + $r.REPORT.OVERALL_RESULT; $r.SelectNodes('//TEST') | ForEach-Object { $_.RESULT.InnerText + '  ' + $_.NAME } }; exit 0
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'shots-${{ matrix.os }}', path: shots, retention-days: 3 }
