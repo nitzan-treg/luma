@@ -58,7 +58,12 @@ const truth = name => JSON.parse(readFileSync(name + '.json', 'utf8'))
 let failed = null
 try {
   say('phone:', sh('getprop ro.product.model').trim(), '| Android', sh('getprop ro.build.version.release').trim(), '| web view', sh('dumpsys package com.google.android.webview | grep versionName | head -1').trim(), '| memory', sh('head -1 /proc/meminfo').trim(), '| processors', sh('nproc').trim())
-  const begin = Date.now(); adb('install', '-r', file); say('installed in', Math.round((Date.now() - begin) / 1000), 's')
+  const begin = Date.now(); if (file.endsWith('.aab')) {
+    // As the Play Store does it: out of the bundle come several files that fit this phone, and they are installed together
+    const java = (...a) => execFileSync('java', ['-jar', 'bundletool.jar', ...a], { stdio:'inherit', timeout:900000 })
+    java('build-apks', '--bundle=' + file, '--output=phone.apks', '--connected-device'); java('install-apks', '--apks=phone.apks')
+    say('files on the phone:', sh('pm path ' + PKG).trim().split('\n').map(x => x.split('/').pop()).join(', '))
+  } else adb('install', '-r', file); say('installed in', Math.round((Date.now() - begin) / 1000), 's')
   sh('settings put global window_animation_scale 0.5'); sh('svc power stayon false'); sh('settings put system screen_off_timeout 1800000'); sh('logcat -c')
   sh(`am start -n ${PKG}/.MainActivity`); await attach(); await wait(3500); shot('1-first')
   const look = await js(`return { hello:!document.querySelector('#hello').hidden, title:document.querySelector('#helloTitle').textContent, handset:document.body.classList.contains('handset'), isolated:crossOriginIsolated, cores:navigator.hardwareConcurrency, wide:innerWidth, high:innerHeight, dpr:devicePixelRatio, ua:navigator.userAgent }`); say(JSON.stringify(look))

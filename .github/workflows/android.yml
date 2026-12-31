@@ -1,7 +1,7 @@
 name: Ktuviti on an Android phone
 on:
   workflow_dispatch:
-    inputs: { tag: { description: 'hidden draft release with Ktuviti-test.apk', default: android-test }, levels: { description: 'Android versions', default: '["34","36"]' }, minutes: { description: 'how long it listens at the end', default: '3' } }
+    inputs: { tag: { description: 'hidden draft release with the file', default: android-test }, file: { description: 'Ktuviti-test.apk, or Ktuviti-test.aab as Google Play delivers it', default: Ktuviti-test.apk }, levels: { description: 'Android versions', default: '["34","36"]' }, minutes: { description: 'how long it listens at the end', default: '3' } }
 permissions: { contents: write }
 jobs:
   phone:
@@ -15,7 +15,8 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost; df -h / | tail -1
-          gh release download "${{ inputs.tag }}" -R "$GITHUB_REPOSITORY" -p Ktuviti-test.apk; ls -la
+          gh release download "${{ inputs.tag }}" -R "$GITHUB_REPOSITORY" -p "${{ inputs.file }}"; ls -la
+          case "${{ inputs.file }}" in *.aab) gh release download 1.18.3 -R google/bundletool -p "bundletool-all-*.jar" -O bundletool.jar || gh release download -R google/bundletool -p "bundletool-all-*.jar" -O bundletool.jar;; esac
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
@@ -27,7 +28,7 @@ jobs:
           disk-size: 12G
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
           disable-animations: false
-          script: node android.mjs Ktuviti-test.apk ${{ matrix.api }} ${{ inputs.minutes }}
+          script: node android.mjs ${{ inputs.file }} ${{ matrix.api }} ${{ inputs.minutes }}
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'shots-android-${{ matrix.api }}', path: shots, retention-days: 3 }
