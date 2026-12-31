@@ -16,7 +16,8 @@ jobs:
           unzip -q Ktuviti-ios.zip -d ios; unzip -q Ktuviti-test.apk 'assets/web/*'; mv assets/web ios/web; du -sh ios/web; rm Ktuviti-test.apk
           ls /Applications | grep Xcode; xcodebuild -version; xcrun simctl list devices available | grep -E 'iOS|iPhone' | head -30
       - name: Build for the simulator
-        run: cd ios && xcodebuild -project Ktuviti.xcodeproj -scheme Ktuviti -configuration Debug -sdk iphonesimulator -derivedDataPath ../made ARCHS=arm64 build 2>&1 | grep -E 'error|warning: [^M]|BUILD|Ktuviti.app$' | head -40
+        run: |
+          cd ios && xcodebuild -project Ktuviti.xcodeproj -scheme Ktuviti -configuration Debug -sdk iphonesimulator -derivedDataPath ../made ARCHS=arm64 build 2>&1 | grep -E 'error|warning: [^M]|BUILD|Ktuviti.app$' | head -40
       - name: Build for a real iPhone, without a signature
         run: |
           cd ios && xcodebuild -project Ktuviti.xcodeproj -scheme Ktuviti -configuration Release -sdk iphoneos -derivedDataPath ../made CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E 'error|warning: [^M]|BUILD' | head -40
